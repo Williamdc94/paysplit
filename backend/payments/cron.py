@@ -7,7 +7,7 @@ import time
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from ledger.services import user_balance_summary
@@ -18,6 +18,7 @@ from . import hepaid
 from .accounts import save_wallet_data
 from .models import CollectionAccount, Reconciliation, WebhookEvent
 from .orchestration import run_split_and_disburse
+from .payins import poll_wallet_pay_ins
 from .transfers import dispatch_transfer, due_for_recheck, due_for_retry, recheck_transfer
 from .webhooks import handle_event
 
@@ -59,6 +60,28 @@ def reprocess_webhooks(budget, now):
             break
         handle_event(event_id)
         done += 1
+    return done
+
+
+def poll_pay_ins(budget, now):
+    """Fallback for missing/late webhooks: read each active wallet's statement for new top-ups.
+    Least-recently-polled wallets go first, so a tight time budget still reaches everyone."""
+    done = 0
+    accounts = (
+        CollectionAccount.objects.filter(status="Active").select_related("user")
+        .order_by(F("last_polled_at").asc(nulls_first=True))[:BATCH]
+    )
+    for account in accounts:
+        if not budget.left:
+            break
+        try:
+            done += poll_wallet_pay_ins(account, now=now)
+        except hepaid.HePaidNotConfigured:
+            raise
+        except hepaid.HePaidError as exc:
+            logger.warning("Could not poll wallet %s: %s", account.reference, type(exc).__name__)
+        except Exception:  # noqa: BLE001 - one wallet must not stop the others
+            logger.exception("Polling failed for wallet %s", account.reference)
     return done
 
 
@@ -174,6 +197,7 @@ def run_cron(now=None) -> dict:
     for name, step in (
         ("webhooks_reprocessed", reprocess_webhooks),
         ("wallets_refreshed", refresh_pending_wallets),
+        ("pay_ins_polled", poll_pay_ins),
         ("scheduled_splits", run_scheduled_splits),
         ("transfers_retried", retry_pending_transfers),
         ("transfers_rechecked", recheck_stuck_transfers),

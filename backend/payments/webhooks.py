@@ -7,14 +7,10 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from core.money import format_naira
-from notifications.models import Notification
-from notifications.services import notify
-from splits.models import PayIn
-from splits.services import cycle_key_for, record_pay_in
+from splits.services import PayInConflict
 
 from .models import CollectionAccount, WebhookEvent
-from .orchestration import run_split_and_disburse
+from .payins import ingest_pay_in
 from .transfers import apply_webhook_transfer
 
 logger = logging.getLogger(__name__)
@@ -46,18 +42,13 @@ def handle_wallet_credited(payload):
     if net <= 0 or not reference:
         raise IgnoredEvent("No positive amount or no reference")
 
-    user = account.user
     received_at = parse_datetime(txn.get("paidAt") or "") or timezone.now()
-    result = record_pay_in(
-        user=user, amount=net, fee=fee, reference=str(reference), received_at=received_at,
-        source=PayIn.Source.HEPAID, narration=(txn.get("description") or "")[:255],
-    )
-    if result.created:
-        notify(user, Notification.Type.PAY_IN_RECEIVED, f"{format_naira(net)} received",
-               "Money arrived in your PaySplit collection account.",
-               {"pay_in_id": str(result.pay_in.id), "amount": net, "fee": fee})
-    if user.automation_enabled and user.is_kyc_verified:
-        run_split_and_disburse(user=user, cycle_key=cycle_key_for(received_at), trigger_source="pay_in")
+    try:
+        # Same function the polling fallback uses; deduped on the transaction reference.
+        ingest_pay_in(account, reference=reference, amount=net, fee=fee, received_at=received_at,
+                      narration=txn.get("description") or "")
+    except PayInConflict as exc:
+        raise IgnoredEvent(str(exc)) from exc
 
 
 def _process(event):

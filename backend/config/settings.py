@@ -209,7 +209,10 @@ KYC_MIN_AGE_YEARS = 18
 BACKGROUND_TASKS_INLINE = env.bool("BACKGROUND_TASKS_INLINE", default=TESTING)
 CRON_TIME_BUDGET_SECONDS = 20  # stay well inside cron-job.org's 30s request timeout
 TRANSFER_RETRY_AFTER_SECONDS = 120  # wait before re-checking a transfer whose outcome is unknown
-TRANSFER_RECHECK_AFTER_SECONDS = 15 * 60  # re-check transfers stuck in Processing this long
+# Re-check in-flight transfers with Get transfer this often. Short, because webhooks may not be
+# configured: polling must then deliver transfer outcomes on every cron run (every 10 minutes).
+TRANSFER_RECHECK_AFTER_SECONDS = 5 * 60
+PAY_IN_POLL_MAX_PAGES = 5  # statement pages (50 entries each) read per wallet per cron run
 TRANSFER_MAX_DISPATCH_ATTEMPTS = 20
 
 # --- Security headers (production) ----------------------------------------

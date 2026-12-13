@@ -107,6 +107,11 @@ class HePaidClient:
     def get_wallet(self, reference):
         return self._request("GET", f"/wallets/{reference}")
 
+    def list_wallet_transactions(self, reference, page=1, page_size=50):
+        """The wallet's statement, newest first: {items, page, pageSize, totalCount}."""
+        return self._request("GET", f"/wallets/{reference}/transactions",
+                             params={"page": page, "pageSize": page_size})
+
     def credit_wallet(self, *, wallet_reference, reference, amount, narration, currency="NGN"):
         body = {"reference": reference, "narration": narration, "amount": amount, "currency": currency}
         return self._request("POST", f"/wallets/{wallet_reference}/credits", json=body, idempotency_key=reference)

@@ -15,6 +15,7 @@ class FakeHePaid:
         self.transfers = {}  # reference -> TransferDto
         self.transfer_bodies = {}  # reference -> body first sent (idempotency check)
         self.wallets = {}  # reference -> WalletDto
+        self.statements = {}  # wallet reference -> statement entries, newest first
         self.idempotency = {}  # key -> response
         self.invalid_accounts = set()
         self.transfer_fee = 5000
@@ -76,6 +77,23 @@ class FakeHePaid:
         available, in_transit = self.balances.get(reference, (0, 0))
         wallet["balance"] = {"available": available, "inTransit": in_transit}
         return wallet
+
+    def list_wallet_transactions(self, reference, page=1, page_size=50):
+        self._record("list_wallet_transactions", reference=reference, page=page)
+        if reference not in self.wallets and reference not in self.statements:
+            raise _not_found()
+        entries = self.statements.get(reference, [])  # newest first, like HePaid
+        start = (page - 1) * page_size
+        return {"items": entries[start:start + page_size], "page": page, "pageSize": page_size,
+                "totalCount": len(entries)}
+
+    def add_statement_entry(self, wallet_reference, *, type_="TopUp", reference=None, amount, fee=0,
+                            created_at="2026-12-15T09:00:00+00:00"):
+        entry = {"id": str(uuid.uuid4()), "type": type_, "amount": amount, "fee": fee, "balanceAfter": 0,
+                 "description": "Bank transfer", "reference": reference or f"va-MNFY-{uuid.uuid4().hex[:10]}",
+                 "createdAt": created_at, "sender": None}
+        self.statements.setdefault(wallet_reference, []).insert(0, entry)
+        return entry
 
     # --- transfers ---------------------------------------------------------------
     def create_transfer(self, *, reference, amount, narration, recipient, source_wallet, currency="NGN"):

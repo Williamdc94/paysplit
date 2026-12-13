@@ -43,6 +43,7 @@ class CollectionAccount(BaseModel):
     account_number = models.CharField(max_length=20, blank=True)
     account_name = models.CharField(max_length=200, blank=True)
     other_accounts = models.JSONField(default=list, blank=True)  # any further funding accounts
+    last_polled_at = models.DateTimeField(null=True, blank=True)  # pay-in polling fallback
 
     def __str__(self):
         return f"{self.reference} ({self.status})"
