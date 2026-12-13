@@ -42,13 +42,18 @@ class PayInResult:
     created: bool
 
 
-def record_pay_in(*, user, amount, reference, received_at=None, source=PayIn.Source.HEPAID, narration=""):
+def record_pay_in(*, user, amount, reference, received_at=None, source=PayIn.Source.HEPAID, narration="",
+                  fee=0):
     """Record money arriving in the user's collection account, exactly once per reference.
 
+    `amount` is what landed in the wallet (net). If a pay-in fee was charged to the user it is
+    passed as `fee` and recorded as its own ledger line (gross = amount + fee came in).
     Pay-ins received before the cycle's split has run are added to the cycle's pay_in_amount.
     Pay-ins after the split stay as unallocated balance.
     """
     require_positive_kobo(amount)
+    if fee:
+        require_positive_kobo(fee, "fee")
     reference = (reference or "").strip()
     if not reference:
         raise ValueError("A pay-in reference is required.")
@@ -65,15 +70,19 @@ def record_pay_in(*, user, amount, reference, received_at=None, source=PayIn.Sou
 
         counted = cycle.status == PayCycle.Status.PENDING
         pay_in = PayIn.objects.create(
-            user=user, cycle=cycle, reference=reference, amount=amount, source=source,
+            user=user, cycle=cycle, reference=reference, amount=amount, fee=fee, source=source,
             received_at=received_at, counted_in_cycle=counted, narration=narration[:255],
         )
-        ledger.transfer(
+        lines = [
+            ledger.Line(ledger.get_clearing_account(), ledger.DEBIT, amount + fee),
+            ledger.Line(ledger.get_user_account(user, AccountKind.COLLECTION), ledger.CREDIT, amount),
+        ]
+        if fee:
+            lines.append(ledger.Line(ledger.get_user_account(user, AccountKind.FEES), ledger.CREDIT, fee))
+        ledger.post_transaction(
             kind=LedgerTransaction.Kind.PAY_IN,
             reference=f"payin:{reference}",
-            from_account=ledger.get_clearing_account(),
-            to_account=ledger.get_user_account(user, AccountKind.COLLECTION),
-            amount=amount,
+            lines=lines,
             user=user,
             description=f"Pay-in {reference}",
             pay_in=pay_in,

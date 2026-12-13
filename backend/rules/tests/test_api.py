@@ -58,7 +58,9 @@ BEN = {"name": "Mum", "bank_code": "058", "bank_name": "GTBank", "account_number
 def test_beneficiary_crud_and_validation(auth_api):
     r = auth_api.post("/api/beneficiaries/", BEN, format="json")
     assert r.status_code == 201, r.data
-    assert r.data["verified"] is False
+    # name enquiry ran: verified, with the bank's account name
+    assert r.data["verified"] is True
+    assert r.data["resolved_account_name"] == "TEST ACCOUNT 6789"
     bid = r.data["id"]
 
     assert auth_api.post("/api/beneficiaries/", BEN, format="json").status_code == 400  # duplicate account
@@ -70,9 +72,10 @@ def test_beneficiary_crud_and_validation(auth_api):
     assert auth_api.patch(f"/api/beneficiaries/{bid}/", {"name": "Mummy"}, format="json").status_code == 200
     assert auth_api.patch(f"/api/beneficiaries/{bid}/", {"account_number": "9999999999"},
                           format="json").status_code == 400
-    # Clients cannot mark a beneficiary verified.
-    auth_api.patch(f"/api/beneficiaries/{bid}/", {"verified": True}, format="json")
-    assert auth_api.get(f"/api/beneficiaries/{bid}/").data["verified"] is False
+    # Clients cannot change the verification result or the resolved name.
+    auth_api.patch(f"/api/beneficiaries/{bid}/", {"verified": False, "resolved_account_name": "X"}, format="json")
+    got = auth_api.get(f"/api/beneficiaries/{bid}/").data
+    assert got["verified"] is True and got["resolved_account_name"] == "TEST ACCOUNT 6789"
 
     assert auth_api.delete(f"/api/beneficiaries/{bid}/").status_code == 204
     assert auth_api.get("/api/beneficiaries/").data["results"] == []

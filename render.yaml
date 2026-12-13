@@ -1,0 +1,59 @@
+# Render Blueprint for the PaySplit API (free plan).
+# Secrets are NOT stored here: every `sync: false` variable is entered in the Render dashboard.
+services:
+  - type: web
+    name: paysplit-api
+    runtime: python
+    plan: free
+    region: virginia            # same AWS region as the Neon database (us-east-1)
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    # Free plan has no pre-deploy step, so migrations run at start (they are idempotent).
+    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    healthCheckPath: /api/health/
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.3"
+      - key: DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: NUM_PROXIES
+        value: "1"
+      # The app also adds Render's RENDER_EXTERNAL_HOSTNAME automatically, so this works
+      # even if Render assigns a different *.onrender.com name.
+      - key: ALLOWED_HOSTS
+        value: paysplit-api.onrender.com
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: HEPAID_BASE_URL
+        value: https://hepaid-be-dev-14573850302.europe-west1.run.app/v1
+      - key: HEPAID_SECRET_KEY
+        sync: false
+      - key: HEPAID_WEBHOOK_SECRET
+        sync: false
+      - key: DOJAH_BASE_URL
+        value: https://sandbox.dojah.io
+      - key: DOJAH_APP_ID
+        sync: false
+      - key: DOJAH_SECRET_KEY
+        sync: false
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: EMAIL_USE_TLS
+        value: "True"
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: CRON_SECRET
+        sync: false

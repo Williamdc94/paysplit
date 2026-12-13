@@ -13,4 +13,6 @@ urlpatterns = [
     path("api/", include("splits.urls")),
     path("api/", include("ledger.urls")),
     path("api/", include("notifications.urls")),
+    path("api/kyc/", include("kyc.urls")),
+    path("", include("payments.urls")),
 ]

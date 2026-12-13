@@ -1,0 +1,118 @@
+"""In-memory HePaid stand-in with the same interface and error semantics as payments.hepaid.HePaidClient."""
+
+import uuid
+
+from payments.hepaid import HePaidRequestError, HePaidUnavailable
+
+
+def _not_found():
+    return HePaidRequestError("Nothing matches that reference.", status=404, code="not_found")
+
+
+class FakeHePaid:
+    def __init__(self):
+        self.calls = []  # (method, kwargs)
+        self.transfers = {}  # reference -> TransferDto
+        self.transfer_bodies = {}  # reference -> body first sent (idempotency check)
+        self.wallets = {}  # reference -> WalletDto
+        self.idempotency = {}  # key -> response
+        self.invalid_accounts = set()
+        self.transfer_fee = 5000
+        self.wallet_status = "Active"
+        self.balances = {}  # wallet reference -> (available, inTransit)
+        self.fail = {}  # method -> list of exceptions raised on the next calls
+        self.lose_next_transfer_response = False  # create the transfer, then "time out"
+        self.next_transfer_status = "Pending"
+
+    def _record(self, method, **kwargs):
+        self.calls.append((method, kwargs))
+        queue = self.fail.get(method)
+        if queue:
+            raise queue.pop(0)
+
+    def count(self, method):
+        return sum(1 for m, _ in self.calls if m == method)
+
+    # --- banks ---------------------------------------------------------------
+    def list_banks(self, currency="NGN"):
+        self._record("list_banks")
+        return [{"code": "058", "name": "GTBank", "logoUrl": None},
+                {"code": "044", "name": "Access Bank", "logoUrl": None}]
+
+    def resolve_account(self, bank_code, account_number, currency="NGN"):
+        self._record("resolve_account", bank_code=bank_code, account_number=account_number)
+        if account_number in self.invalid_accounts:
+            raise HePaidRequestError("No account matches.", status=422, code="invalid_recipient")
+        return {"bankCode": bank_code, "accountNumber": account_number,
+                "accountName": f"TEST ACCOUNT {account_number[-4:]}", "bankName": "GTBank"}
+
+    # --- wallets ---------------------------------------------------------------
+    def create_wallet(self, *, reference, email, external_id, name, identity_type, identity_number,
+                      idempotency_key, currency="NGN"):
+        self._record("create_wallet", reference=reference, identity_type=identity_type,
+                     identity_number=identity_number, idempotency_key=idempotency_key)
+        if idempotency_key in self.idempotency:
+            return self.idempotency[idempotency_key]
+        if reference in self.wallets:
+            raise HePaidRequestError("Customer already has a wallet.", status=409, code="customer_has_wallet")
+        wallet = {
+            "id": str(uuid.uuid4()), "reference": reference, "mode": "Test", "status": self.wallet_status,
+            "currency": currency,
+            "customer": {"email": email, "externalId": external_id, "name": name},
+            "fundingAccount": {"accountName": name, "accounts": [
+                {"bankCode": "035", "bankName": "Wema Bank", "accountNumber": "7000000001", "accountName": name}
+            ], "identityType": identity_type, "gateway": "monnify"},
+            "balance": {"available": 0, "inTransit": 0},
+        }
+        self.wallets[reference] = wallet
+        self.idempotency[idempotency_key] = wallet
+        return wallet
+
+    def get_wallet(self, reference):
+        self._record("get_wallet", reference=reference)
+        if reference not in self.wallets:
+            raise _not_found()
+        wallet = dict(self.wallets[reference])
+        available, in_transit = self.balances.get(reference, (0, 0))
+        wallet["balance"] = {"available": available, "inTransit": in_transit}
+        return wallet
+
+    # --- transfers ---------------------------------------------------------------
+    def create_transfer(self, *, reference, amount, narration, recipient, source_wallet, currency="NGN"):
+        body = {"amount": amount, "narration": narration, "recipient": recipient,
+                "source_wallet": source_wallet, "currency": currency}
+        self._record("create_transfer", reference=reference, **body)
+        if reference in self.transfers:  # same Idempotency-Key (= reference)
+            if self.transfer_bodies[reference] != body:
+                raise HePaidRequestError("Key reused with a different body.", status=422,
+                                         code="idempotency_key_reused")
+            return dict(self.transfers[reference])
+        transfer = {
+            "id": str(uuid.uuid4()), "reference": reference, "sourceWallet": source_wallet, "mode": "Test",
+            "status": self.next_transfer_status, "amount": amount, "currency": currency, "fee": self.transfer_fee,
+            "recipient": recipient, "narration": narration, "failureReason": None,
+        }
+        self.transfers[reference] = transfer
+        self.transfer_bodies[reference] = body
+        if self.lose_next_transfer_response:
+            self.lose_next_transfer_response = False
+            raise HePaidUnavailable("HePaid timed out on POST /transfers")
+        return dict(transfer)
+
+    def get_transfer(self, reference):
+        self._record("get_transfer", reference=reference)
+        if reference not in self.transfers:
+            raise _not_found()
+        return dict(self.transfers[reference])
+
+    # --- test helpers ---------------------------------------------------------------
+    def set_transfer(self, reference, status, failure_reason=None, fee=None):
+        self.transfers[reference]["status"] = status
+        self.transfers[reference]["failureReason"] = failure_reason
+        if fee is not None:
+            self.transfers[reference]["fee"] = fee
+        return dict(self.transfers[reference])
+
+    @property
+    def transfers_created(self):
+        return len(self.transfers)

@@ -27,6 +27,10 @@ if not SECRET_KEY:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY is not set.")
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+# Render sets this to the service's real *.onrender.com hostname; trust it automatically.
+_render_host = env("RENDER_EXTERNAL_HOSTNAME", default="")
+if _render_host and _render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_host)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -47,6 +51,7 @@ INSTALLED_APPS = [
     "ledger",
     "payments",
     "notifications",
+    "kyc",
 ]
 
 MIDDLEWARE = [
@@ -160,6 +165,7 @@ SIMPLE_JWT = {
 
 # --- CORS / frontend ------------------------------------------------------
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:5173"])
+CSRF_TRUSTED_ORIGINS = [f"https://{h.lstrip('.')}" for h in ALLOWED_HOSTS if h not in ("localhost", "127.0.0.1", "*")]
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 
 # --- Email ----------------------------------------------------------------
@@ -184,11 +190,27 @@ DOJAH_BASE_URL = env("DOJAH_BASE_URL", default="https://sandbox.dojah.io")
 DOJAH_APP_ID = env("DOJAH_APP_ID", default="")
 DOJAH_SECRET_KEY = env("DOJAH_SECRET_KEY", default="")
 CRON_SECRET = env("CRON_SECRET", default="")
+HEPAID_CONNECT_TIMEOUT = 5
+HEPAID_READ_TIMEOUT = 15
+DOJAH_TIMEOUT = 30
 
 # --- PaySplit business settings ---------------------------------------------
 OTP_TTL_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
+
+# KYC thresholds (Dojah's documented selfie default is 90; liveness has no documented threshold).
+KYC_SELFIE_MATCH_THRESHOLD = 90
+KYC_LIVENESS_MIN_PROBABILITY = 70
+KYC_MAX_BIOMETRIC_ATTEMPTS = 5
+KYC_MIN_AGE_YEARS = 18
+
+# Background work: threads in production, inline in tests. Cron re-drives anything unfinished.
+BACKGROUND_TASKS_INLINE = env.bool("BACKGROUND_TASKS_INLINE", default=TESTING)
+CRON_TIME_BUDGET_SECONDS = 20  # stay well inside cron-job.org's 30s request timeout
+TRANSFER_RETRY_AFTER_SECONDS = 120  # wait before re-checking a transfer whose outcome is unknown
+TRANSFER_RECHECK_AFTER_SECONDS = 15 * 60  # re-check transfers stuck in Processing this long
+TRANSFER_MAX_DISPATCH_ATTEMPTS = 20
 
 # --- Security headers (production) ----------------------------------------
 SECURE_CONTENT_TYPE_NOSNIFF = True

@@ -20,6 +20,9 @@ class AllocationSerializer(serializers.ModelSerializer):
             "amount",
             "status",
             "reference",
+            "fee",
+            "failure_reason",
+            "completed_at",
             "created_at",
         ]
         read_only_fields = fields
@@ -28,7 +31,7 @@ class AllocationSerializer(serializers.ModelSerializer):
 class PayInSerializer(serializers.ModelSerializer):
     class Meta:
         model = PayIn
-        fields = ["id", "reference", "amount", "source", "received_at", "counted_in_cycle", "narration"]
+        fields = ["id", "reference", "amount", "fee", "source", "received_at", "counted_in_cycle", "narration"]
         read_only_fields = fields
 
 

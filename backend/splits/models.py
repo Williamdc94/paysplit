@@ -55,7 +55,8 @@ class PayIn(BaseModel):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="pay_ins")
     cycle = models.ForeignKey(PayCycle, on_delete=models.PROTECT, related_name="pay_ins")
     reference = models.CharField(max_length=120, unique=True)
-    amount = models.BigIntegerField()
+    amount = models.BigIntegerField()  # what actually landed in the collection account (net of fee)
+    fee = models.BigIntegerField(default=0)  # pay-in fee charged to the user, recorded in the ledger
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.HEPAID)
     received_at = models.DateTimeField()
     counted_in_cycle = models.BooleanField()  # False if it arrived after the cycle's split had run
@@ -63,7 +64,10 @@ class PayIn(BaseModel):
 
     class Meta:
         ordering = ["-received_at"]
-        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="pay_in_amount_positive")]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="pay_in_amount_positive"),
+            models.CheckConstraint(condition=Q(fee__gte=0), name="pay_in_fee_non_negative"),
+        ]
 
 
 class Allocation(BaseModel):
@@ -71,11 +75,18 @@ class Allocation(BaseModel):
 
     class Status(models.TextChoices):
         SETTLED = "settled", "Settled"  # savings: moved in the ledger immediately
-        PENDING_TRANSFER = "pending_transfer", "Pending transfer"  # beneficiary: money reserved
+        # beneficiary: money reserved in in_transit; not yet confirmed accepted by HePaid
+        # (if dispatch_attempts > 0 the outcome of the last attempt is unknown -> look it up first)
+        PENDING_TRANSFER = "pending_transfer", "Pending transfer"
+        PROCESSING = "processing", "Processing"  # HePaid accepted it (Pending/Processing)
+        SUCCEEDED = "succeeded", "Paid"
+        FAILED = "failed", "Failed"  # money returned to the collection balance
+        REVERSED = "reversed", "Reversed"  # bank reversed it; money returned, fee kept
         SKIPPED_INSUFFICIENT_FUNDS = "skipped_insufficient_funds", "Skipped (insufficient funds)"
         SKIPPED_ZERO_AMOUNT = "skipped_zero_amount", "Skipped (amount rounds to zero)"
 
     SKIPPED_STATUSES = (Status.SKIPPED_INSUFFICIENT_FUNDS, Status.SKIPPED_ZERO_AMOUNT)
+    OPEN_TRANSFER_STATUSES = (Status.PENDING_TRANSFER, Status.PROCESSING)
 
     cycle = models.ForeignKey(PayCycle, on_delete=models.PROTECT, related_name="allocations")
     rule = models.ForeignKey(
@@ -96,11 +107,22 @@ class Allocation(BaseModel):
     requested_amount = models.BigIntegerField()
     amount = models.BigIntegerField()  # actually allocated; 0 when skipped
     status = models.CharField(max_length=32, choices=Status.choices)
-    # Deterministic: used as HePaid transfer reference AND Idempotency-Key in Phase 2.
+    # Deterministic: used as HePaid transfer reference AND Idempotency-Key.
     reference = models.CharField(max_length=64, unique=True)
+
+    # Transfer tracking (beneficiary allocations only).
+    fee = models.BigIntegerField(default=0)  # transfer fee currently reserved/charged in the ledger
+    hepaid_transfer_id = models.CharField(max_length=64, blank=True)
+    provider_status = models.CharField(max_length=20, blank=True)  # last HePaid status seen
+    failure_reason = models.CharField(max_length=255, blank=True)
+    dispatch_attempts = models.PositiveIntegerField(default=0)
+    last_dispatch_at = models.DateTimeField(null=True, blank=True)
+    last_checked_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["cycle", "position"]
+        indexes = [models.Index(fields=["status", "last_dispatch_at"])]
         constraints = [
             models.UniqueConstraint(fields=["cycle", "position"], name="allocation_unique_position"),
             models.CheckConstraint(
@@ -113,4 +135,5 @@ class Allocation(BaseModel):
                            | Q(wallet__isnull=True, beneficiary__isnull=False)),
                 name="allocation_exactly_one_destination",
             ),
+            models.CheckConstraint(condition=Q(fee__gte=0), name="allocation_fee_non_negative"),
         ]
