@@ -13,6 +13,7 @@ const Transactions = lazy(() => import("./pages/transactions/Transactions"));
 const Receipt = lazy(() => import("./pages/transactions/Receipt"));
 const Settings = lazy(() => import("./pages/settings/Settings"));
 const Notifications = lazy(() => import("./pages/notifications/Notifications"));
+const Analytics = lazy(() => import("./pages/analytics/Analytics"));
 
 export default function App() {
   return (
@@ -36,6 +37,7 @@ export default function App() {
             <Route path="/transactions/:id" element={<Receipt />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/notifications" element={<Notifications />} />
+            <Route path="/analytics" element={<Analytics />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
