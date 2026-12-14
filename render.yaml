@@ -55,5 +55,7 @@ services:
         value: "True"
       - key: DEFAULT_FROM_EMAIL
         sync: false
+      - key: ZEPTOMAIL_API_TOKEN
+        sync: false
       - key: CRON_SECRET
         sync: false

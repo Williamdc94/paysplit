@@ -178,11 +178,15 @@ EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="PaySplit <no-reply@localhost>")
-if DEBUG and not EMAIL_HOST:
-    # Local development only: print emails to the console.
+# Email goes out through ZeptoMail's HTTP API (Render's free plan blocks SMTP ports).
+# The API token is usually the same value as the SMTP password, so fall back to it.
+ZEPTOMAIL_API_URL = env("ZEPTOMAIL_API_URL", default="https://api.zeptomail.com/v1.1/email")
+ZEPTOMAIL_API_TOKEN = env("ZEPTOMAIL_API_TOKEN", default="") or EMAIL_HOST_PASSWORD
+if DEBUG and not (EMAIL_HOST or env("ZEPTOMAIL_API_TOKEN", default="")):
+    # Local development: print emails (and codes) to the console.
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 else:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_BACKEND = "core.email.ZeptoMailBackend"
 
 # --- Providers (used from Phase 2) ----------------------------------------
 HEPAID_BASE_URL = env("HEPAID_BASE_URL", default="")
