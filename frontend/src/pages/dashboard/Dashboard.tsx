@@ -34,7 +34,7 @@ import {
   Segmented,
   Skeleton,
 } from "../../components/ui";
-import { SetupChecklist } from "../setup/SetupChecklist";
+import { SetupChecklist, SetupPrompt } from "../setup/SetupChecklist";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -89,6 +89,8 @@ export default function Dashboard() {
             </Notice>
           </div>
         )}
+
+        <SetupPrompt onOpen={() => setParams((p) => { p.set("setup", "1"); return p; })} />
 
         <KpiRow analytics={analytics.data} verified={verified} />
 

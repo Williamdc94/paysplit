@@ -218,7 +218,7 @@ export default function Rules() {
       <RuleEditor
         open={editing !== null}
         rule={editing === "new" ? undefined : editing ?? undefined}
-        preset={editing === "new" ? { type: params.get("new") as "wallet" | "beneficiary" | null, id: params.get("id") } : undefined}
+        preset={editing === "new" ? { type: (["wallet", "beneficiary"] as const).find((k) => k === params.get("new")) ?? null, id: params.get("id") } : undefined}
         rules={sorted}
         baseline={baseline}
         onClose={closeEditor}
