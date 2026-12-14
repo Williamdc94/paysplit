@@ -5,6 +5,7 @@ import { LoadingState } from "./components/ui";
 import Landing from "./pages/Landing";
 
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
+const Kyc = lazy(() => import("./pages/kyc/Kyc"));
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
             }
           >
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/kyc" element={<Kyc />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
