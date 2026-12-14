@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout, RequireAuth } from "./components/AppLayout";
 import { LoadingState } from "./components/ui";
+import { NotificationsBell } from "./components/NotificationsBell";
 import Landing from "./pages/Landing";
 
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
@@ -10,6 +11,8 @@ const Destinations = lazy(() => import("./pages/destinations/Destinations"));
 const Rules = lazy(() => import("./pages/rules/Rules"));
 const Transactions = lazy(() => import("./pages/transactions/Transactions"));
 const Receipt = lazy(() => import("./pages/transactions/Receipt"));
+const Settings = lazy(() => import("./pages/settings/Settings"));
+const Notifications = lazy(() => import("./pages/notifications/Notifications"));
 
 export default function App() {
   return (
@@ -20,7 +23,7 @@ export default function App() {
           <Route
             element={
               <RequireAuth>
-                <AppLayout />
+                <AppLayout notifications={<NotificationsBell />} />
               </RequireAuth>
             }
           >
@@ -31,6 +34,8 @@ export default function App() {
             <Route path="/rules" element={<Rules />} />
             <Route path="/transactions" element={<Transactions />} />
             <Route path="/transactions/:id" element={<Receipt />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/notifications" element={<Notifications />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
