@@ -152,6 +152,7 @@ REST_FRAMEWORK = {
         "kyc": "5/min",
     },
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
+    "EXCEPTION_HANDLER": "core.exceptions.api_exception_handler",
 }
 
 SIMPLE_JWT = {

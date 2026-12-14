@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+/* Design tokens taken from the Figma file's variables. */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-primary: #33a6f5;
+  --color-primary-600: #1f93e3;
+  --color-primary-50: #eaf6fe;
+  --color-ink: #171918;
+  --color-muted: #5f6368;
+  --color-subtle: #8a8f94;
+  --color-line: #e2e3de;
+  --color-page: #f8fafc;
+  --color-success: #3f8a50;
+  --color-success-bg: #eef5f0;
+  --color-danger: #af4b4b;
+  --color-danger-bg: #f7eded;
+  --color-warning: #a66a00;
+  --color-warning-bg: #fdf4e3;
+
+  --radius-card: 16px;
+  --radius-field: 12px;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-page);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100vh;
+  }
+  /* A visible focus ring for keyboard users everywhere. */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
