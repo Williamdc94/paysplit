@@ -21,6 +21,8 @@ from core.money import format_naira
 from payments import hepaid
 from payments.models import CollectionAccount
 from payments.payins import poll_wallet_pay_ins
+from payments.transfers import dispatch_pending_for_cycle
+from splits.models import Allocation
 
 NAIRA_RE = re.compile(r"^\d{1,12}(\.\d{1,2})?$")
 REFERENCE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
@@ -83,6 +85,16 @@ class Command(BaseCommand):
 
         if opts["poll_now"]:
             recorded = poll_wallet_pay_ins(account, client=client)
-            self.stdout.write(f"Poll recorded {recorded} new pay-in(s); the split and payouts ran if automation is on.")
+            self.stdout.write(f"Poll recorded {recorded} new pay-in(s); the split ran if automation is on.")
+            # The split hands transfers to a background thread, which dies when this short-lived
+            # command exits. Send any not-yet-attempted transfers here, synchronously. This is the
+            # same idempotent path (row lock + deterministic reference), so nothing is sent twice.
+            cycle_ids = set(Allocation.objects.filter(
+                cycle__user=user, status=Allocation.Status.PENDING_TRANSFER, dispatch_attempts=0,
+            ).values_list("cycle_id", flat=True))
+            for cycle_id in cycle_ids:
+                dispatch_pending_for_cycle(cycle_id)
+            if cycle_ids:
+                self.stdout.write("Beneficiary transfers sent; their outcome arrives by webhook or the next cron run.")
         else:
             self.stdout.write("The next cron run (within 10 minutes) records the pay-in and runs the split.")

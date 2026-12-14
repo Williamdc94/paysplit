@@ -226,6 +226,20 @@ def test_test_credit_command_end_to_end(ready, fake_hepaid):
     assert PayIn.objects.count() == 1
 
 
+def test_test_credit_command_sends_transfers_itself_when_background_thread_never_runs(ready, fake_hepaid, settings):
+    """In a real one-off command the background dispatch thread dies with the process.
+    Here background work never runs (on_commit doesn't fire in a test transaction),
+    so the transfers must be sent by the command itself, exactly once each."""
+    settings.BACKGROUND_TASKS_INLINE = False
+    out = _send("--email", ready["user"].email, "--amount", "600000", "--confirm", "--poll-now",
+                "--reference", "pstest-bg")
+    assert "Beneficiary transfers sent" in out
+    assert fake_hepaid.transfers_created == 2
+    _send("--email", ready["user"].email, "--amount", "600000", "--confirm", "--poll-now",
+          "--reference", "pstest-bg")
+    assert fake_hepaid.transfers_created == 2
+
+
 @pytest.mark.parametrize("change, message", [
     ({"mode": "Live"}, "test-only"),
     ({"available": 100}, "Not enough test balance"),
