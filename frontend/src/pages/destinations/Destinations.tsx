@@ -460,6 +460,8 @@ const ICONS = {
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   edit: "M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4",
   trash: "M5 7h14M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  pause: "M5 5h5v14H5zM14 5h5v14h-5z",
+  play: "M7 5l12 7-12 7z",
 };
 
 export function IconButton({ onClick, label, icon, danger }: { onClick: () => void; label: string; icon: keyof typeof ICONS; danger?: boolean }) {
