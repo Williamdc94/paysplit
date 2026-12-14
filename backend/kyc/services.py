@@ -8,7 +8,7 @@ import hashlib
 import hmac
 import logging
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from django.conf import settings
 from django.db import transaction
@@ -52,11 +52,18 @@ def _age(dob: date, today: date) -> int:
 
 # --- step 1 ---------------------------------------------------------------------------
 
-def _bvn_validated(value, bvn) -> bool:
-    """Dojah documents `bvn` as {"value", "status"}; the sandbox returns the BVN as a plain string."""
-    if isinstance(value, dict):
-        return bool(value.get("status"))
-    return isinstance(value, str) and value.strip() == bvn
+DOB_FORMATS = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d", "%d-%b-%Y", "%d %b %Y", "%d-%B-%Y")
+
+
+def parse_record_dob(value):
+    """Date of birth from an identity record, or None if missing/unreadable."""
+    text = str(value or "").strip().split("T")[0].split(" 00:")[0]
+    for fmt in DOB_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def save_profile(user, *, first_name, last_name, date_of_birth, phone):
@@ -97,26 +104,36 @@ def verify_identity(user, *, id_type, id_number):
     if KycVerification.objects.filter(id_number_hash=id_hash, status=Status.VERIFIED).exclude(user=user).exists():
         raise KycError("This identity is already linked to another PaySplit account.", "identity_in_use")
 
+    label = "BVN" if id_type == "bvn" else "NIN"
     client = dojah.get_client()
-    if id_type == "bvn":
-        entity = client.validate_bvn(id_number, user.first_name, user.last_name, kyc.date_of_birth.isoformat())
-        if not _bvn_validated(entity.get("bvn"), id_number):
-            raise KycError("We could not validate this BVN.", "identity_not_found")
-        name_match = bool((entity.get("first_name") or {}).get("status")
-                          or (entity.get("last_name") or {}).get("status"))
-    else:
-        entity = client.lookup_nin(id_number)
-        name_match = _names_match(user, entity.get("first_name"), entity.get("last_name"),
-                                  entity.get("middle_name"))
+    try:
+        entity = client.lookup_bvn(id_number) if id_type == "bvn" else client.lookup_nin(id_number)
+    except dojah.DojahNotFound:
+        raise KycError(f"Lookup failed: we couldn't find a {label} record for that number. "
+                       "Check the number and try again.", "identity_not_found") from None
+
+    # Same checks for BVN and NIN, in sandbox and live: the profile name and date of birth
+    # must match the identity record. We never echo the record's details back to the user.
+    name_match = _names_match(user, entity.get("first_name"), entity.get("last_name"), entity.get("middle_name"))
+    record_dob = parse_record_dob(entity.get("date_of_birth"))
+    dob_match = record_dob is not None and record_dob == kyc.date_of_birth
 
     kyc.id_type, kyc.id_number_masked, kyc.id_number_hash = id_type, mask_identity(id_number), id_hash
     kyc.name_match = name_match
     kyc.provider_reference = str(entity.get("reference_id") or entity.get("reference") or "")[:100]
     if not name_match:
-        kyc.failure_reason = "Name on profile does not match the identity record."
+        kyc.failure_reason = f"Name on profile does not match the {label} record."
         kyc.save()
-        raise KycError("The name on your profile doesn't match this identity record. "
-                       "Check your profile basics and try again.", "name_mismatch")
+        raise KycError(f"Name mismatch: the name on your profile doesn't match your {label} record. "
+                       f"Go back to Profile basics and enter your name exactly as registered for your {label}.",
+                       "name_mismatch")
+    if not dob_match:
+        if record_dob is None:
+            logger.warning("KYC: %s record has no readable date of birth (user_id=%s)", label, user.pk)
+        kyc.failure_reason = f"Date of birth on profile does not match the {label} record."
+        kyc.save()
+        raise KycError(f"Date of birth mismatch: the date of birth on your profile doesn't match your "
+                       f"{label} record. Go back to Profile basics and correct it.", "dob_mismatch")
     kyc.identity_verified_at = timezone.now()
     kyc.failure_reason = ""
     kyc.step = Step.BIOMETRICS
@@ -170,9 +187,9 @@ def verify_biometrics(user, *, id_number, selfie_image) -> BiometricResult:
 
     if not (live_ok and match):
         kyc.biometric_attempts += 1
-        reason = ("We couldn't confirm a live selfie. Use good light, face the camera, and make sure "
-                  "you're the only person in the frame." if not live_ok
-                  else "Your selfie doesn't match the photo on your identity record.")
+        reason = ("Liveness check failed: we couldn't confirm a live selfie. Use good light, face the "
+                  "camera, and make sure you're the only person in the frame." if not live_ok
+                  else "Face match failed: your selfie doesn't match the photo on your identity record.")
         kyc.failure_reason = reason
         locked = kyc.biometric_attempts >= settings.KYC_MAX_BIOMETRIC_ATTEMPTS
         with transaction.atomic():

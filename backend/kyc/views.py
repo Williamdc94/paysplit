@@ -64,11 +64,8 @@ class IdentityView(KycStepView):
             services.verify_identity(request.user, **s.validated_data)
         except services.KycError as exc:
             return _error(exc)
-        except dojah.DojahNotFound:
-            return Response({"detail": "We couldn't find a record for that number. Check it and try again.",
-                             "code": "identity_not_found"}, status=status.HTTP_400_BAD_REQUEST)
         except dojah.DojahError as exc:
-            logger.warning("Dojah identity lookup failed: %s", type(exc).__name__)
+            logger.warning("Dojah identity lookup failed: %s", dojah.safe_error(exc))
             return Response({"detail": PROVIDER_DOWN, "code": "provider_unavailable"},
                             status=status.HTTP_503_SERVICE_UNAVAILABLE)
         return Response(kyc_state(request.user))
@@ -83,7 +80,7 @@ class BiometricsView(KycStepView):
         except services.KycError as exc:
             return _error(exc)
         except dojah.DojahError as exc:
-            logger.warning("Dojah biometric check failed: %s", type(exc).__name__)
+            logger.warning("Dojah biometric check failed: %s", dojah.safe_error(exc))
             return Response({"detail": PROVIDER_DOWN, "code": "provider_unavailable"},
                             status=status.HTTP_503_SERVICE_UNAVAILABLE)
         body = {**kyc_state(request.user), "detail": result.message}

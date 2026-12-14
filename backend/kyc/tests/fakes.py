@@ -9,7 +9,7 @@ class FakeDojah:
         self.record_first_name = "ADA"
         self.record_last_name = "OBI"
         self.not_found = set()
-        self.bvn_as_string = False  # the real sandbox returns "bvn" as a plain string
+        self.record_dob = "1995-04-12"  # matches the test PROFILE
         self.liveness_check = True
         self.liveness_probability = 95
         self.face_detected = True
@@ -24,22 +24,21 @@ class FakeDojah:
         if queue:
             raise queue.pop(0)
 
-    def validate_bvn(self, bvn, first_name="", last_name="", dob=""):
-        self._record("validate_bvn", bvn=bvn)
+    def _identity_record(self):
+        return {"first_name": self.record_first_name.title(), "last_name": self.record_last_name.title(),
+                "middle_name": "", "date_of_birth": self.record_dob, "photo": "x"}
+
+    def lookup_bvn(self, bvn):
+        self._record("lookup_bvn", bvn=bvn)
         if bvn in self.not_found:
-            raise DojahNotFound("not found", status=400)
-        return {
-            "bvn": bvn if self.bvn_as_string else {"value": f"{bvn[0]}*****{bvn[-5:]}", "status": True},
-            "first_name": {"confidence_value": 100, "status": first_name.upper() == self.record_first_name},
-            "last_name": {"confidence_value": 100, "status": last_name.upper() == self.record_last_name},
-        }
+            raise DojahNotFound("not found", status=404)
+        return {"bvn": bvn, **self._identity_record()}
 
     def lookup_nin(self, nin):
         self._record("lookup_nin", nin=nin)
         if nin in self.not_found:
             raise DojahNotFound("not found", status=404)
-        return {"first_name": self.record_first_name.title(), "last_name": self.record_last_name.title(),
-                "middle_name": "", "date_of_birth": "1990-01-01", "photo": "x"}
+        return self._identity_record()
 
     def _selfie(self):
         return {"selfie_verification": {"confidence_value": self.selfie_confidence, "match": self.selfie_match}}

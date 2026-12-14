@@ -91,7 +91,7 @@ export default function Kyc() {
             ) : step === "profile" ? (
               <ProfileStep kyc={kyc} onDone={() => setViewStep(null)} />
             ) : step === "identity" ? (
-              <IdentityStep kyc={kyc} onDone={(n) => { setIdNumber(n); setViewStep(null); }} />
+              <IdentityStep kyc={kyc} onDone={(n) => { setIdNumber(n); setViewStep(null); }} onEditProfile={() => setViewStep("profile")} />
             ) : (
               <BiometricsStep kyc={kyc} idNumber={idNumber} setIdNumber={setIdNumber} />
             )}
@@ -169,7 +169,9 @@ function ProfileStep({ kyc, onDone }: { kyc: KycState; onDone: () => void }) {
       </div>
       {TEST_MODE && (
         <Notice>
-          Test mode: to verify with the sandbox NIN, use the name <strong>John Musa</strong>. Any name works with the sandbox BVN.
+          Test mode: the sandbox checks your name and date of birth against fixed test people. Use{" "}
+          <strong>John Adamu, born 1 May 2000</strong> with BVN 22222222222, or{" "}
+          <strong>John Musa, born 1 January 1982</strong> with NIN 70123456789.
         </Notice>
       )}
       <Button type="submit" size="lg" className="w-full" loading={formState.isSubmitting}>
@@ -181,7 +183,7 @@ function ProfileStep({ kyc, onDone }: { kyc: KycState; onDone: () => void }) {
 
 /* ---------- Step 2: BVN / NIN ---------- */
 
-function IdentityStep({ kyc, onDone }: { kyc: KycState; onDone: (idNumber: string) => void }) {
+function IdentityStep({ kyc, onDone, onEditProfile }: { kyc: KycState; onDone: (idNumber: string) => void; onEditProfile: () => void }) {
   const [idType, setIdType] = useState<"bvn" | "nin">(kyc.id_type ?? "bvn");
   const [number, setNumber] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -243,6 +245,14 @@ function IdentityStep({ kyc, onDone }: { kyc: KycState; onDone: (idNumber: strin
         }
       />
       <FormError message={verify.error ? errorMessage(verify.error) : null} />
+      {verify.error instanceof ApiError && (verify.error.code === "name_mismatch" || verify.error.code === "dob_mismatch") && (
+        <Button variant="secondary" className="w-full" onClick={onEditProfile}>Edit profile basics</Button>
+      )}
+      {TEST_MODE && (
+        <Notice>
+          Sandbox test identity: {idType === "bvn" ? <>BVN 22222222222 belongs to <strong>John Adamu, born 1 May 2000</strong></> : <>NIN 70123456789 belongs to <strong>John Musa, born 1 January 1982</strong></>}. Your profile basics must match.
+        </Notice>
+      )}
       <Button type="submit" size="lg" className="w-full" loading={verify.isPending}>
         Verify {idType.toUpperCase()}
       </Button>

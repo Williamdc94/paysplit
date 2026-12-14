@@ -89,8 +89,9 @@ def dojah(response=None, exc=None):
 
 
 def test_dojah_headers_have_no_bearer_prefix():
-    client, session = dojah(StubResponse(200, {"entity": {"bvn": {"status": True}}}))
-    assert client.validate_bvn("22222222222") == {"bvn": {"status": True}}
+    client, session = dojah(StubResponse(200, {"entity": {"first_name": "John"}}))
+    assert client.lookup_bvn("22222222222") == {"first_name": "John"}
+    assert session.calls[0][1].endswith("/api/v1/kyc/bvn/full")
     headers = session.calls[0][2]["headers"]
     assert headers["Authorization"] == "sk-1" and headers["AppId"] == "app-1"
 
@@ -112,5 +113,11 @@ def test_dojah_errors(status, body, exc_type):
 def test_dojah_errors_never_leak_the_identity_number():
     client, _ = dojah(exc=requests.ConnectionError("https://sandbox.dojah.test/api/v1/kyc/bvn?bvn=22222222222"))
     with pytest.raises(DojahUnavailable) as info:
-        client.validate_bvn("22222222222")
+        client.lookup_bvn("22222222222")
     assert "22222222222" not in str(info.value)
+
+
+def test_safe_error_masks_identity_numbers():
+    from kyc.dojah import DojahError, safe_error
+    text = safe_error(DojahError("Identity provider rejected the request (400). BVN 22222222222 invalid", status=400))
+    assert "22222222222" not in text and "222******22" in text and "status=400" in text

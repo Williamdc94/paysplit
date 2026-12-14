@@ -1,3 +1,4 @@
+from datetime import date
 import base64
 
 import pytest
@@ -88,12 +89,49 @@ def test_name_mismatch_blocks_identity_step(auth_api, fake_dojah):
     assert r.status_code == 400 and r.data["code"] == "name_mismatch"
 
 
-def test_sandbox_style_bvn_string_is_accepted(auth_api, fake_dojah):
-    """Dojah's sandbox returns "bvn" as a plain string instead of {"value", "status"}."""
-    fake_dojah.bvn_as_string = True
+def test_dob_mismatch_blocks_identity_step(auth_api, fake_dojah, user):
+    fake_dojah.record_dob = "1990-01-01"
     run_profile(auth_api)
     r = run_identity(auth_api)
+    assert r.status_code == 400 and r.data["code"] == "dob_mismatch"
+    assert r.data["detail"].startswith("Date of birth mismatch")
+    assert "1990" not in r.data["detail"]  # never echo the record's details
+
+
+def test_record_without_readable_dob_fails_closed(auth_api, fake_dojah):
+    fake_dojah.record_dob = ""
+    run_profile(auth_api)
+    r = run_identity(auth_api)
+    assert r.status_code == 400 and r.data["code"] == "dob_mismatch"
+
+
+@pytest.mark.parametrize("id_type, number, last_name, dob", [
+    ("bvn", "22222222222", "Adamu", "2000-05-01"),   # Dojah sandbox BVN record: John Doe Adamu
+    ("nin", "70123456789", "Musa", "1982-01-01"),    # Dojah sandbox NIN record: John Doe Musa
+])
+def test_sandbox_test_identities_pass_honestly(auth_api, fake_dojah, id_type, number, last_name, dob):
+    fake_dojah.record_first_name, fake_dojah.record_last_name, fake_dojah.record_dob = "JOHN", last_name.upper(), dob
+    r = auth_api.post("/api/kyc/profile/", {**PROFILE, "first_name": "John", "last_name": last_name, "date_of_birth": dob}, format="json")
     assert r.status_code == 200, r.data
+    r = auth_api.post("/api/kyc/identity/", {"id_type": id_type, "id_number": number}, format="json")
+    assert r.status_code == 200, r.data
+    assert fake_dojah.calls[-1][0] == ("lookup_bvn" if id_type == "bvn" else "lookup_nin")
+
+
+def test_name_mismatch_message_names_the_failed_part(auth_api, fake_dojah):
+    fake_dojah.record_first_name, fake_dojah.record_last_name = "JOHN", "MUSA"
+    run_profile(auth_api)
+    r = run_identity(auth_api)
+    assert r.data["detail"].startswith("Name mismatch") and "MUSA" not in r.data["detail"].upper()
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("2000-05-01", date(2000, 5, 1)), ("01-05-2000", date(2000, 5, 1)), ("01-May-2000", date(2000, 5, 1)),
+    ("2000-05-01T00:00:00.000Z", date(2000, 5, 1)), ("", None), (None, None), ("not a date", None),
+])
+def test_parse_record_dob(value, expected):
+    from kyc.services import parse_record_dob
+    assert parse_record_dob(value) == expected
 
 
 def test_unknown_identity_number(auth_api, fake_dojah):
@@ -104,7 +142,7 @@ def test_unknown_identity_number(auth_api, fake_dojah):
 
 
 def test_provider_down_is_503_not_a_failure(auth_api, fake_dojah, user):
-    fake_dojah.fail["validate_bvn"] = [DojahUnavailable("timeout")]
+    fake_dojah.fail["lookup_bvn"] = [DojahUnavailable("timeout")]
     run_profile(auth_api)
     r = run_identity(auth_api)
     assert r.status_code == 503

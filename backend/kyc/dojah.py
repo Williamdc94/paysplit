@@ -2,6 +2,8 @@
 Headers: AppId + Authorization (raw secret key, no "Bearer"). Responses carry an `entity` object.
 BVN/NIN values travel in query strings for lookups, so nothing here logs URLs or params."""
 
+import re
+
 import requests
 from django.conf import settings
 
@@ -64,15 +66,9 @@ class DojahClient:
             raise DojahError("Unexpected response from identity provider.", status=status)
         return entity
 
-    def validate_bvn(self, bvn, first_name="", last_name="", dob=""):
-        params = {"bvn": bvn}
-        if first_name:
-            params["first_name"] = first_name
-        if last_name:
-            params["last_name"] = last_name
-        if dob:
-            params["dob"] = dob
-        return self._request("GET", "/api/v1/kyc/bvn", params=params)
+    def lookup_bvn(self, bvn):
+        """BVN record (name, DOB). We match the profile against it ourselves, as for NIN."""
+        return self._request("GET", "/api/v1/kyc/bvn/full", params={"bvn": bvn})
 
     def lookup_nin(self, nin):
         return self._request("GET", "/api/v1/kyc/nin", params={"nin": nin})
@@ -87,6 +83,12 @@ class DojahClient:
 
     def liveness(self, image):
         return self._request("POST", "/api/v1/ml/liveness", json={"image": image})
+
+
+def safe_error(exc) -> str:
+    """Exception text for logs with any long digit runs (BVN, NIN, phone numbers) masked."""
+    text = re.sub(r"\d{7,}", lambda m: m.group()[:3] + "*" * (len(m.group()) - 5) + m.group()[-2:], str(exc))
+    return f"{type(exc).__name__} (status={getattr(exc, 'status', None)}): {text[:300]}"
 
 
 def get_client() -> DojahClient:
