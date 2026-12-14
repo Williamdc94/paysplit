@@ -71,6 +71,25 @@ class CronView(APIView):
         return Response(run_cron())
 
 
+class ResolveAccountView(APIView):
+    """Name enquiry preview, so the user sees the account holder's name before saving a beneficiary.
+    Read-only; the beneficiary serializer still re-checks on save."""
+
+    throttle_scope = "name_enquiry"
+
+    def get(self, request):
+        from beneficiaries.services import resolve_account
+
+        bank_code = (request.query_params.get("bank_code") or "").strip()
+        account_number = (request.query_params.get("account_number") or "").strip()
+        if not bank_code or len(bank_code) > 20 or not account_number.isdigit() or len(account_number) != 10:
+            return Response({"account_number": ["Enter the 10-digit account number and choose a bank."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        result = resolve_account(bank_code, account_number)  # raises 400 / 503 with clear messages
+        return Response({"account_name": result["resolved_account_name"],
+                         "bank_name": result["bank_name_from_provider"]})
+
+
 class BanksView(APIView):
     BANKS_CACHE_KEY = "hepaid:banks:NGN"
 

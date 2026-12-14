@@ -6,6 +6,7 @@ import Landing from "./pages/Landing";
 
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
 const Kyc = lazy(() => import("./pages/kyc/Kyc"));
+const Destinations = lazy(() => import("./pages/destinations/Destinations"));
 
 export default function App() {
   return (
@@ -22,6 +23,8 @@ export default function App() {
           >
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/kyc" element={<Kyc />} />
+            <Route path="/destinations" element={<Destinations />} />
+            <Route path="/destinations/wallets/new" element={<Destinations />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

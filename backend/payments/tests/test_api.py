@@ -75,3 +75,16 @@ def test_split_now_for_verified_user(example_setup, verified_user, client_for, f
     again = c.post("/api/splits/run/")
     assert again.status_code == 409 and again.data["code"] == "already_completed"
     assert fake_hepaid.transfers_created == 2
+
+
+def test_resolve_account_preview(auth_api, fake_hepaid):
+    r = auth_api.get("/api/banks/resolve/?bank_code=058&account_number=0123456789")
+    assert r.status_code == 200 and r.data["account_name"] == "TEST ACCOUNT 6789"
+    fake_hepaid.invalid_accounts.add("0000000000")
+    bad = auth_api.get("/api/banks/resolve/?bank_code=058&account_number=0000000000")
+    assert bad.status_code == 400 and "account_number" in bad.data
+    assert auth_api.get("/api/banks/resolve/?bank_code=058&account_number=12").status_code == 400
+
+
+def test_resolve_account_needs_auth(api):
+    assert api.get("/api/banks/resolve/?bank_code=058&account_number=0123456789").status_code == 401

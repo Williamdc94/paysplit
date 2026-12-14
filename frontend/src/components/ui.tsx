@@ -342,7 +342,14 @@ export function Modal({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Start keyboard users on the first field, not the close button.
+      requestAnimationFrame(() => {
+        const field = dialog.querySelector<HTMLElement>("[data-autofocus], input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea");
+        field?.focus();
+      });
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
