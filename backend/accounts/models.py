@@ -63,6 +63,9 @@ class User(AbstractBaseUser, PermissionsMixin):
         null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(31)]
     )
     automation_enabled = models.BooleanField(default=True)
+    # Salary profile (setup checklist): used as the baseline for rule previews, never for money movement.
+    employer = models.CharField(max_length=120, blank=True)
+    expected_salary = models.BigIntegerField(null=True, blank=True)  # kobo
 
     kyc_status = models.CharField(max_length=12, choices=KycStatus.choices, default=KycStatus.UNVERIFIED)
     email_verified = models.BooleanField(default=False)

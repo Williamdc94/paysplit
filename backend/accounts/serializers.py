@@ -26,11 +26,21 @@ class UserSerializer(serializers.ModelSerializer):
             "country",
             "pay_day",
             "automation_enabled",
+            "employer",
+            "expected_salary",
             "kyc_status",
             "email_verified",
             "date_joined",
         ]
         read_only_fields = ["id", "email", "kyc_status", "email_verified", "date_joined"]
+
+    def validate_expected_salary(self, value):
+        if value is not None and (not isinstance(value, int) or value <= 0):
+            raise serializers.ValidationError("Enter a positive amount in kobo.")
+        return value
+
+    def validate_employer(self, value):
+        return value.strip()
 
 
 class RegisterSerializer(serializers.ModelSerializer):

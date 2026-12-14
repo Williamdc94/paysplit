@@ -233,7 +233,8 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cx("animate-pulse rounded-lg bg-line/60", className)} aria-hidden="true" />;
+  // A <span> so it can sit inside text elements (<p>, <span>) without invalid nesting.
+  return <span className={cx("block animate-pulse rounded-lg bg-line/60", className)} aria-hidden="true" />;
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {

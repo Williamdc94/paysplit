@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from core.mixins import OwnedQuerysetMixin
 from core.permissions import IsKycVerified
 
+from . import activity
 from .models import PayCycle
 from .serializers import PayCycleDetailSerializer, PayCycleSerializer
 from .services import SplitOutcome, cycle_key_for
@@ -44,3 +45,80 @@ class SplitNowView(APIView):
                             status=status.HTTP_409_CONFLICT)
         cycle = PayCycle.objects.prefetch_related("allocations", "pay_ins").get(pk=result.cycle.pk)
         return Response(PayCycleDetailSerializer(cycle).data)
+
+
+class TransactionPagination:
+    MAX_PAGE_SIZE = 100
+
+    @staticmethod
+    def page_args(request):
+        try:
+            page = max(int(request.query_params.get("page", 1)), 1)
+            size = min(max(int(request.query_params.get("page_size", 20)), 1), TransactionPagination.MAX_PAGE_SIZE)
+        except ValueError:
+            page, size = 1, 20
+        return page, size
+
+
+class TransactionListView(APIView):
+    """Unified activity feed: pay-ins and allocations (wallet moves and beneficiary transfers)."""
+
+    def get(self, request):
+        q = request.query_params
+        try:
+            date_from = _parse_date(q.get("date_from"))
+            date_to = _parse_date(q.get("date_to"))
+            rows, total = activity.activity_feed(
+                request.user, kind=q.get("kind"), status=q.get("status"), wallet=_parse_uuid(q.get("wallet")),
+                beneficiary=_parse_uuid(q.get("beneficiary")), search=(q.get("search") or "").strip()[:100] or None,
+                date_from=date_from, date_to=date_to,
+            )
+        except (activity.FeedFilterError, ValueError) as exc:
+            return Response({"detail": str(exc), "code": "invalid_filter"}, status=status.HTTP_400_BAD_REQUEST)
+        page, size = TransactionPagination.page_args(request)
+        start = (page - 1) * size
+        return Response({
+            "count": total,
+            "page": page,
+            "page_size": size,
+            "results": [activity.feed_item(r) for r in rows[start:start + size]],
+        })
+
+
+class TransactionDetailView(APIView):
+    def get(self, request, item_id):
+        detail = activity.transaction_detail(request.user, item_id)
+        if detail is None:
+            return Response({"detail": "Transaction not found.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(detail)
+
+
+class AnalyticsSummaryView(APIView):
+    def get(self, request):
+        try:
+            months = min(max(int(request.query_params.get("months", 6)), 1), 24)
+        except ValueError:
+            months = 6
+        return Response(activity.analytics_summary(request.user, months))
+
+
+def _parse_date(text):
+    if not text:
+        return None
+    from datetime import date
+
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise ValueError("Dates must look like 2026-12-31.") from None
+
+
+def _parse_uuid(text):
+    if not text:
+        return None
+    import uuid
+
+    try:
+        return uuid.UUID(text)
+    except ValueError:
+        raise ValueError("Invalid id.") from None

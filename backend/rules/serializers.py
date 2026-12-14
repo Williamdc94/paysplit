@@ -25,6 +25,7 @@ class SplitRuleSerializer(serializers.ModelSerializer):
         model = SplitRule
         fields = [
             "id",
+            "name",
             "wallet",
             "beneficiary",
             "destination_type",

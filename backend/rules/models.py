@@ -28,6 +28,7 @@ class SplitRule(BaseModel):
     beneficiary = models.ForeignKey(
         "beneficiaries.Beneficiary", null=True, blank=True, on_delete=models.PROTECT, related_name="rules"
     )
+    name = models.CharField(max_length=80, blank=True)  # optional label, e.g. "Mum's allowance"
     rule_type = models.CharField(max_length=10, choices=RuleType.choices)
     value = models.BigIntegerField()
     priority = models.PositiveIntegerField(default=0)
