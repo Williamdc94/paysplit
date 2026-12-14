@@ -16,10 +16,10 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${formatDate(iso)} | ${d.toLocaleTimeString("en-NG", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}`;
 }
 
-/** "2026-12" -> "Dec 26" */
-export function formatMonth(cycleKey: string): string {
+/** "2026-12" -> "Dec 26" (charts) or "December 2026" (long). */
+export function formatMonth(cycleKey: string, style: "short" | "long" = "short"): string {
   const [y, m] = cycleKey.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("en-NG", { month: "short", year: "2-digit" }).replace(" ", " ");
+  return new Date(y, m - 1, 1).toLocaleDateString("en-NG", style === "long" ? { month: "long", year: "numeric" } : { month: "short", year: "2-digit" });
 }
 
 export function greeting(now = new Date()): string {

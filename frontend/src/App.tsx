@@ -8,6 +8,8 @@ const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
 const Kyc = lazy(() => import("./pages/kyc/Kyc"));
 const Destinations = lazy(() => import("./pages/destinations/Destinations"));
 const Rules = lazy(() => import("./pages/rules/Rules"));
+const Transactions = lazy(() => import("./pages/transactions/Transactions"));
+const Receipt = lazy(() => import("./pages/transactions/Receipt"));
 
 export default function App() {
   return (
@@ -27,6 +29,8 @@ export default function App() {
             <Route path="/destinations" element={<Destinations />} />
             <Route path="/destinations/wallets/new" element={<Destinations />} />
             <Route path="/rules" element={<Rules />} />
+            <Route path="/transactions" element={<Transactions />} />
+            <Route path="/transactions/:id" element={<Receipt />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
