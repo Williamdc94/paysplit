@@ -13,8 +13,25 @@ class CollectionAccountError(Exception):
     pass
 
 
+def best_account_name(bank_name: str, full_name: str) -> str:
+    """The bank-level name, unless it is a cut-off copy of the full funding-account name.
+
+    Monnify's sandbox returns e.g. "Joh" per bank while fundingAccount.accountName is "John Adamu".
+    A real bank-level name that differs (e.g. "PaySplit/John Adamu") is kept as-is.
+    """
+    bank_name, full_name = (bank_name or "").strip(), (full_name or "").strip()
+    if full_name and (not bank_name or (len(bank_name) < len(full_name)
+                                        and full_name.upper().startswith(bank_name.upper()))):
+        return full_name
+    return bank_name
+
+
 def save_wallet_data(account, data):
-    accounts = ((data or {}).get("fundingAccount") or {}).get("accounts") or []
+    funding = (data or {}).get("fundingAccount") or {}
+    accounts = [
+        {**a, "accountName": best_account_name(a.get("accountName"), funding.get("accountName"))}
+        for a in funding.get("accounts") or []
+    ]
     first = accounts[0] if accounts else {}
     account.hepaid_wallet_id = str(data.get("id") or account.hepaid_wallet_id)
     account.status = data.get("status") or account.status
