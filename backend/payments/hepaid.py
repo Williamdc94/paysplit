@@ -112,6 +112,10 @@ class HePaidClient:
         return self._request("GET", f"/wallets/{reference}/transactions",
                              params={"page": page, "pageSize": page_size})
 
+    def get_balances(self):
+        """Organization balances, one per currency: [{currency, mode, available, inTransit}]."""
+        return self._request("GET", "/balances")
+
     def credit_wallet(self, *, wallet_reference, reference, amount, narration, currency="NGN"):
         body = {"reference": reference, "narration": narration, "amount": amount, "currency": currency}
         return self._request("POST", f"/wallets/{wallet_reference}/credits", json=body, idempotency_key=reference)

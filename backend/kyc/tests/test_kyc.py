@@ -88,6 +88,14 @@ def test_name_mismatch_blocks_identity_step(auth_api, fake_dojah):
     assert r.status_code == 400 and r.data["code"] == "name_mismatch"
 
 
+def test_sandbox_style_bvn_string_is_accepted(auth_api, fake_dojah):
+    """Dojah's sandbox returns "bvn" as a plain string instead of {"value", "status"}."""
+    fake_dojah.bvn_as_string = True
+    run_profile(auth_api)
+    r = run_identity(auth_api)
+    assert r.status_code == 200, r.data
+
+
 def test_unknown_identity_number(auth_api, fake_dojah):
     fake_dojah.not_found.add(BVN)
     run_profile(auth_api)

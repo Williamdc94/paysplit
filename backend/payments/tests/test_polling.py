@@ -178,3 +178,74 @@ def test_webhook_and_poll_racing_record_once(ready, fake_hepaid, webhook_secret)
     assert Allocation.objects.count() == 4
     assert fake_hepaid.transfers_created == 2
     assert ledger.user_balance_summary(account.user)["total_held"] == 600_000 * NAIRA  # fees still in transit
+
+
+# --- "Credit a wallet" as the test-mode pay-in ---------------------------------------------
+
+
+def test_poll_records_a_credit_from_the_organization_balance(ready, fake_hepaid):
+    fake_hepaid.add_statement_entry(ready["ref"], type_="Credit", reference="pstest-abc", amount=600_000 * NAIRA)
+    assert run_cron()["pay_ins_polled"] == 1
+    assert PayIn.objects.get().reference == "pstest-abc"
+    assert PayCycle.objects.get().status == "completed"
+
+
+def test_outgoing_or_zero_credits_are_not_pay_ins(ready, fake_hepaid):
+    fake_hepaid.add_statement_entry(ready["ref"], type_="Credit", amount=-500 * NAIRA)
+    fake_hepaid.add_statement_entry(ready["ref"], type_="Credit", amount=0)
+    assert poll_wallet_pay_ins(ready["account"]) == 0
+
+
+def _send(*args):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    out = StringIO()
+    call_command("send_test_credit", *args, stdout=out)
+    return out.getvalue()
+
+
+def test_test_credit_command_dry_run_sends_nothing(ready, fake_hepaid):
+    out = _send("--email", ready["user"].email, "--amount", "600000")
+    assert "Dry run" in out
+    assert fake_hepaid.count("credit_wallet") == 0
+
+
+def test_test_credit_command_end_to_end(ready, fake_hepaid):
+    _send("--email", ready["user"].email, "--amount", "600000", "--confirm", "--poll-now",
+          "--reference", "pstest-e2e")
+    pay_in = PayIn.objects.get()
+    assert (pay_in.reference, pay_in.amount, pay_in.fee) == ("pstest-e2e", 600_000 * NAIRA, 0)
+    assert PayCycle.objects.get().status == "completed"
+    assert fake_hepaid.transfers_created == 2
+    # Re-running with the same reference never credits or records twice.
+    _send("--email", ready["user"].email, "--amount", "600000", "--confirm", "--poll-now",
+          "--reference", "pstest-e2e")
+    assert len(fake_hepaid.statements[ready["ref"]]) == 1
+    assert PayIn.objects.count() == 1
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"mode": "Live"}, "test-only"),
+    ({"available": 100}, "Not enough test balance"),
+])
+def test_test_credit_command_refuses_live_or_short_balance(ready, fake_hepaid, change, message):
+    from django.core.management.base import CommandError
+
+    fake_hepaid.org_balance.update(change)
+    with pytest.raises(CommandError, match=message):
+        _send("--email", ready["user"].email, "--amount", "600000", "--confirm")
+    assert fake_hepaid.count("credit_wallet") == 0
+
+
+def test_test_credit_command_needs_verified_user_and_valid_amount(ready, fake_hepaid):
+    from django.core.management.base import CommandError
+
+    from conftest import make_user
+
+    unverified = make_user(email="unverified@example.com")
+    with pytest.raises(CommandError, match="KYC-verified"):
+        _send("--email", unverified.email, "--amount", "100", "--confirm")
+    with pytest.raises(CommandError, match="naira"):
+        _send("--email", ready["user"].email, "--amount", "6e5", "--confirm")

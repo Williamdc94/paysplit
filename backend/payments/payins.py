@@ -27,6 +27,12 @@ from .orchestration import run_split_and_disburse
 logger = logging.getLogger(__name__)
 
 PAGE_SIZE = 50
+# Statement entry types that are money arriving from outside: a bank transfer into the wallet
+# (TopUp, also sent as the wallet.credited webhook) and a "Credit a wallet" from the organization's
+# balance (Credit, no webhook; used as the test-mode pay-in). PaySplit never credits user wallets
+# itself, so any incoming Credit is a genuine pay-in. Everything else (withdrawals and their returns,
+# moves, credits to other wallets) is not.
+PAY_IN_TYPES = {"TopUp", "Credit"}
 LOOKBACK_DAYS = 7
 
 
@@ -57,7 +63,7 @@ def ingest_pay_in(account, *, reference, amount, fee, received_at, narration="")
 
 
 def _new_top_ups(account, client, now):
-    """Statement TopUp entries we have not recorded yet, oldest first."""
+    """Incoming statement entries (TopUp / Credit) we have not recorded yet, oldest first."""
     oldest_wanted = now - timedelta(days=LOOKBACK_DAYS)
     found = []
     for page in range(1, settings.PAY_IN_POLL_MAX_PAGES + 1):
@@ -65,7 +71,7 @@ def _new_top_ups(account, client, now):
         items = data.get("items") or []
         for item in items:
             amount = int(item.get("amount") or 0)
-            if item.get("type") != "TopUp" or amount <= 0 or not item.get("reference"):
+            if item.get("type") not in PAY_IN_TYPES or amount <= 0 or not item.get("reference"):
                 continue  # withdrawals, fees, moves, credits we made ourselves: not pay-ins
             found.append(item)
         oldest_on_page = parse_datetime(items[-1].get("createdAt") or "") if items else None

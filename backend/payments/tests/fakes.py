@@ -24,6 +24,7 @@ class FakeHePaid:
         self.fail = {}  # method -> list of exceptions raised on the next calls
         self.lose_next_transfer_response = False  # create the transfer, then "time out"
         self.next_transfer_status = "Pending"
+        self.org_balance = {"currency": "NGN", "mode": "Test", "available": 100_000_000_00, "inTransit": 0}
 
     def _record(self, method, **kwargs):
         self.calls.append((method, kwargs))
@@ -94,6 +95,22 @@ class FakeHePaid:
                  "createdAt": created_at, "sender": None}
         self.statements.setdefault(wallet_reference, []).insert(0, entry)
         return entry
+
+    def get_balances(self):
+        self._record("get_balances")
+        return [dict(self.org_balance)]
+
+    def credit_wallet(self, *, wallet_reference, reference, amount, narration, currency="NGN"):
+        self._record("credit_wallet", wallet_reference=wallet_reference, reference=reference, amount=amount)
+        if reference in self.idempotency:
+            return self.idempotency[reference]
+        if wallet_reference not in self.wallets:
+            raise HePaidRequestError("No wallet.", status=422, code="wallet_not_found")
+        self.add_statement_entry(wallet_reference, type_="Credit", reference=reference, amount=amount)
+        credit = {"id": str(uuid.uuid4()), "reference": reference, "wallet": wallet_reference,
+                  "sourceWallet": None, "amount": amount, "currency": currency, "narration": narration}
+        self.idempotency[reference] = credit
+        return credit
 
     # --- transfers ---------------------------------------------------------------
     def create_transfer(self, *, reference, amount, narration, recipient, source_wallet, currency="NGN"):

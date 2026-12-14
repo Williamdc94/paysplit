@@ -52,6 +52,13 @@ def _age(dob: date, today: date) -> int:
 
 # --- step 1 ---------------------------------------------------------------------------
 
+def _bvn_validated(value, bvn) -> bool:
+    """Dojah documents `bvn` as {"value", "status"}; the sandbox returns the BVN as a plain string."""
+    if isinstance(value, dict):
+        return bool(value.get("status"))
+    return isinstance(value, str) and value.strip() == bvn
+
+
 def save_profile(user, *, first_name, last_name, date_of_birth, phone):
     kyc = get_kyc(user)
     if kyc.status == Status.VERIFIED:
@@ -93,7 +100,7 @@ def verify_identity(user, *, id_type, id_number):
     client = dojah.get_client()
     if id_type == "bvn":
         entity = client.validate_bvn(id_number, user.first_name, user.last_name, kyc.date_of_birth.isoformat())
-        if not (entity.get("bvn") or {}).get("status"):
+        if not _bvn_validated(entity.get("bvn"), id_number):
             raise KycError("We could not validate this BVN.", "identity_not_found")
         name_match = bool((entity.get("first_name") or {}).get("status")
                           or (entity.get("last_name") or {}).get("status"))
