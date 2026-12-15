@@ -134,7 +134,7 @@ def make_beneficiary():
 
 @pytest.fixture
 def example_setup(user, make_wallet, make_beneficiary):
-    """The CLAUDE.md example: 10% Emergency, 100k Mum, 50k brother, 200k savings."""
+    """The brief's example: 10% Emergency, 100k Mum, 50k brother, 200k savings."""
     emergency = make_wallet(user, "Emergency")
     savings = make_wallet(user, "House fund")
     mum = make_beneficiary(user, "Mum")

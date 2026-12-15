@@ -63,7 +63,7 @@ Acceptance checks:
 ---
 
 ## Phase 3: Frontend (Mon 14 Dec)
-- React + Vite + Tailwind in `frontend/`. Match the Figma screens (see CLAUDE.md).
+- React + Vite + Tailwind in `frontend/`. Match the Figma screens.
 - Auth + OTP, KYC 3-step wizard with webcam selfie, Dashboard, Setup Checklist, Split Rules with
   allocation bar + live preview, Destinations (Wallets / Beneficiaries tabs), Create Wallet,
   Transactions, Receipt, Analytics (simple), Profile & Settings, Notifications.

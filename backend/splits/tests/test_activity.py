@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def paid(example_setup, verified_user, fake_hepaid):
-    """A ₦600,000 salary arrives and is split (the CLAUDE.md example)."""
+    """A ₦600,000 salary arrives and is split (the brief's example)."""
     ref = verified_user.collection_account.reference
     fake_hepaid.add_statement_entry(ref, reference="va-dec-salary", amount=600_000 * NAIRA, fee=0,
                                     created_at=timezone.now().isoformat())

@@ -86,4 +86,4 @@ and fragile.
 | Tool | Why |
 |---|---|
 | **Windows + PowerShell** | The developer's machine; all commands in the README are PowerShell-compatible. |
-| **Claude Code** | AI pair programmer used throughout under the project rules in `CLAUDE.md` (money rules, idempotency, security), with every change tested before commit. |
+| **Claude Code** | AI pair programmer used throughout, held to the project's money, idempotency and security rules, with every change tested before commit. |

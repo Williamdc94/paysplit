@@ -17,7 +17,7 @@ def pct(rid, bps, priority=0):
     return RuleSpec(rid, "percent", bps, priority)
 
 
-def test_claude_md_example_600k():
+def test_brief_example_600k():
     rules = [pct("emergency", 1000, 1), fixed("mum", 100_000, 2), fixed("brother", 50_000, 3), fixed("save", 200_000, 4)]
     result = compute_split(600_000 * NAIRA, rules)
     assert [line.amount for line in result.lines] == [60_000 * NAIRA, 100_000 * NAIRA, 50_000 * NAIRA, 200_000 * NAIRA]

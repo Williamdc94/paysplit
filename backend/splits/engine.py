@@ -1,6 +1,6 @@
 """The split engine: a PURE function. No database, no I/O, integers only.
 
-Rules (from CLAUDE.md):
+Rules (from the project brief):
 - Percentages are computed on the PAY-IN amount and rounded DOWN to the kobo.
 - Rules run in priority order (stable: ties keep the caller's order).
 - A rule the remaining money cannot fully cover is skipped (no partial payments);

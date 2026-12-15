@@ -24,3 +24,9 @@ dist/
 .DS_Store
 Thumbs.db
 .neon
+
+# Claude Code project files (kept locally, not published)
+CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.md
+.claude/
