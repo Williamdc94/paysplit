@@ -18,6 +18,11 @@ class Notification(BaseModel):
     body = models.TextField(blank=True)
     data = models.JSONField(default=dict, blank=True)
     read_at = models.DateTimeField(null=True, blank=True)
+    # Email delivery (sent after commit; cron retries failures). Never holds secrets.
+    emailed_at = models.DateTimeField(null=True, blank=True)
+    email_attempts = models.PositiveSmallIntegerField(default=0)
+    last_email_attempt_at = models.DateTimeField(null=True, blank=True)
+    email_error = models.CharField(max_length=255, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

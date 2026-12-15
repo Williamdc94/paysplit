@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ subject }}</title></head>
+<body style="margin:0;padding:0;background:#f5f7f9;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#171918;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f7f9;padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e3de;border-radius:16px;">
+        <tr><td style="padding:24px 28px 0;">
+          <span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#33a6f5;vertical-align:middle;"></span>
+          <span style="font-size:17px;font-weight:600;vertical-align:middle;margin-left:6px;">PaySplit</span>
+        </td></tr>
+        <tr><td style="padding:20px 28px 0;">
+          <p style="margin:0 0 6px;font-size:14px;color:#6b6f6c;">Hi {{ first_name|default:"there" }},</p>
+          <h1 style="margin:0 0 8px;font-size:22px;line-height:1.3;font-weight:600;">{{ title }}</h1>
+          {% if intro %}<p style="margin:0;font-size:15px;line-height:1.5;color:#3d413e;">{{ intro }}</p>{% endif %}
+        </td></tr>
+        {% if rows %}
+        <tr><td style="padding:20px 28px 0;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e3de;border-radius:12px;">
+            {% for label, value in rows %}
+            <tr>
+              <td style="padding:11px 14px;font-size:14px;color:#6b6f6c;{% if not forloop.last %}border-bottom:1px solid #eef0ee;{% endif %}">{{ label }}</td>
+              <td align="right" style="padding:11px 14px;font-size:14px;font-weight:600;{% if not forloop.last %}border-bottom:1px solid #eef0ee;{% endif %}">{{ value }}</td>
+            </tr>
+            {% endfor %}
+          </table>
+        </td></tr>
+        {% endif %}
+        <tr><td style="padding:24px 28px 0;">
+          <a href="{{ cta_url }}" style="display:inline-block;background:#33a6f5;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:10px;">{{ cta_label }}</a>
+        </td></tr>
+        {% if footnote %}<tr><td style="padding:18px 28px 0;font-size:13px;line-height:1.5;color:#6b6f6c;">{{ footnote }}</td></tr>{% endif %}
+        <tr><td style="padding:24px 28px 26px;">
+          <p style="margin:0;border-top:1px solid #eef0ee;padding-top:16px;font-size:12px;line-height:1.5;color:#8a8e8b;">
+            You're getting this because you have a PaySplit account. We never include full account numbers, BVN or NIN in emails.
+            <a href="{{ settings_url }}" style="color:#33a6f5;">Account settings</a>
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

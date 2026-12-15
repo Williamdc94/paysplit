@@ -190,6 +190,17 @@ def run_reconciliation(budget, now):
     return done
 
 
+def retry_notification_emails(budget, now):
+    from notifications.emails import due_for_email, send_notification_email
+
+    done = 0
+    for notification_id in due_for_email(now).order_by("created_at").values_list("id", flat=True)[:BATCH]:
+        if not budget.left:
+            break
+        done += int(send_notification_email(notification_id))
+    return done
+
+
 def run_cron(now=None) -> dict:
     now = now or timezone.now()
     budget = Budget(settings.CRON_TIME_BUDGET_SECONDS)
@@ -202,6 +213,7 @@ def run_cron(now=None) -> dict:
         ("transfers_retried", retry_pending_transfers),
         ("transfers_rechecked", recheck_stuck_transfers),
         ("reconciled", run_reconciliation),
+        ("emails_retried", retry_notification_emails),
     ):
         try:
             summary[name] = step(budget, now) if budget.left else 0
