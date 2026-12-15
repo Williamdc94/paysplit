@@ -16,7 +16,7 @@ Built for the Talent Nation Full Stack Engineer assessment.
 
 | | URL |
 |---|---|
-| Web app | `<VERCEL_URL>` |
+| Web app | https://frontend-xi-smoky-24.vercel.app |
 | API | https://paysplit-api-qxj4.onrender.com (health: `/api/health/`) |
 | HePaid webhook endpoint | https://paysplit-api-qxj4.onrender.com/webhooks/hepaid/ |
 
