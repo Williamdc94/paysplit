@@ -25,7 +25,6 @@ import {
   ErrorState,
   FormError,
   Modal,
-  Notice,
   PlusIcon,
   Segmented,
   SelectField,
@@ -289,10 +288,16 @@ function RuleEditor({ open, rule, preset, rules, baseline, onClose }: {
   const [method, setMethod] = useState<"fixed" | "percent">("fixed");
   const [amountText, setAmountText] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [chosenPosition, setPosition] = useState<number | null>(null); // null = run last
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState<"wallet" | "beneficiary" | null>(null);
+
+  // Rules in run order, without the one being edited; the edited/new rule is placed at `position`.
+  const others = useMemo(() => [...rules].filter((r) => r.id !== rule?.id).sort((a, b) => a.priority - b.priority), [rules, rule?.id]);
+  const positions = others.length + 1;
+  const position = Math.min(chosenPosition ?? positions, positions);
 
   useEffect(() => {
     if (!open) return;
@@ -305,6 +310,7 @@ function RuleEditor({ open, rule, preset, rules, baseline, onClose }: {
       setMethod(rule.rule_type);
       setAmountText(rule.rule_type === "fixed" ? koboToInput(rule.value) : formatPercent(rule.value).replace("%", ""));
       setIsActive(rule.is_active);
+      setPosition([...rules].sort((a, b) => a.priority - b.priority).findIndex((r) => r.id === rule.id) + 1);
     } else {
       setName("");
       setDestType(preset?.type ?? "wallet");
@@ -312,27 +318,34 @@ function RuleEditor({ open, rule, preset, rules, baseline, onClose }: {
       setMethod("fixed");
       setAmountText("");
       setIsActive(true);
+      setPosition(null);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, rule, preset?.type, preset?.id]);
 
   const value = method === "fixed" ? parseNairaToKobo(amountText) : parsePercentToBps(amountText);
   const destQuery = destType === "wallet" ? wallets : beneficiaries;
   const options = destQuery.data ?? [];
 
-  // Live preview: this rule (as edited) among the other active rules, on the baseline salary.
+  // Live preview: this rule (as edited, at the chosen position) among the other active rules.
   const draftId = rule?.id ?? "__draft__";
   const live = useMemo(() => {
     if (!baseline || !value || !isActive) return null;
-    const others = rules.filter((r) => r.is_active && r.id !== draftId).map(toPreviewRule);
-    const priority = rule?.priority ?? (rules.length ? Math.max(...rules.map((r) => r.priority)) + 1 : 1);
-    const draft = { id: draftId, rule_type: method, fixed_amount: method === "fixed" ? value : null, percent_bps: method === "percent" ? value : null, priority };
-    const result = previewSplit(baseline, [...others, draft]);
+    const ordered = [...others];
+    ordered.splice(Math.min(position, positions) - 1, 0, { id: draftId, is_active: true } as Rule);
+    const specs = ordered
+      .map((r, i) => (r.id === draftId
+        ? { id: draftId, rule_type: method, fixed_amount: method === "fixed" ? value : null, percent_bps: method === "percent" ? value : null, priority: i + 1 }
+        : r.is_active ? { ...toPreviewRule(r), priority: i + 1 } : null))
+      .filter((s): s is NonNullable<typeof s> => s !== null);
+    const result = previewSplit(baseline, specs);
     return { result, line: result.lines.find((l) => l.id === draftId)! };
-  }, [baseline, value, isActive, rules, draftId, rule?.priority, method]);
+  }, [baseline, value, isActive, others, draftId, method, position, positions]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
+    if (!name.trim()) next.name = "Give this rule a name, e.g. Mum's monthly allowance.";
     if (!destId) next.destination = `Choose a ${destType === "wallet" ? "wallet" : "beneficiary"}.`;
     if (!value) next.value = method === "fixed" ? "Enter an amount in naira, e.g. 50,000." : "Enter a percentage between 0.01 and 100.";
     setErrors(next);
@@ -348,10 +361,16 @@ function RuleEditor({ open, rule, preset, rules, baseline, onClose }: {
       is_active: isActive,
     };
     try {
-      await api(rule ? `/api/rules/${rule.id}/` : "/api/rules/", { method: rule ? "PATCH" : "POST", body });
+      const saved = await api<Rule>(rule ? `/api/rules/${rule.id}/` : "/api/rules/", { method: rule ? "PATCH" : "POST", body });
+      // Put the rule at the chosen position if that changes the run order.
+      const desired = others.map((r) => r.id);
+      desired.splice(Math.min(position, positions) - 1, 0, saved.id);
+      const current = [...others, saved].sort((a, b) => a.priority - b.priority).map((r) => r.id);
+      if (desired.join() !== current.join()) await api("/api/rules/reorder/", { method: "POST", body: { rule_ids: desired } });
       await queryClient.invalidateQueries({ queryKey: keys.rules });
       onClose();
     } catch (err) {
+      await queryClient.invalidateQueries({ queryKey: keys.rules });
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length) {
         const fe = err.fieldErrors;
         setErrors({ value: fe.value, destination: fe.wallet ?? fe.beneficiary, name: fe.name });
@@ -362,69 +381,112 @@ function RuleEditor({ open, rule, preset, rules, baseline, onClose }: {
     }
   };
 
+  const label = (text: string) => <>{text} <span className="text-danger" aria-hidden="true">*</span></>;
+
   return (
     <>
-      <Modal open={open && !creating} onClose={onClose} size="lg" title={rule ? "Edit split rule" : "Add New Rule"}
-        description="Send a fixed amount or a percentage of each salary to a wallet or a person."
+      <Modal open={open && !creating} onClose={onClose} size="lg" centered
+        title={rule ? "Edit Split Rule" : "Create Split Rule"}
+        description="Configure automatic distribution of incoming funds"
         footer={
-          <div className="flex gap-3">
-            <Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
-            <Button type="submit" form="rule-form" className="flex-1" loading={saving}>{rule ? "Save rule" : "Create rule"}</Button>
-          </div>
+          <Button type="submit" form="rule-form" size="lg" className="w-full" loading={saving}>
+            {rule ? "Save Changes" : "Activate Split Rule"}
+          </Button>
         }>
-        <form id="rule-form" onSubmit={save} noValidate className="space-y-5 pt-2">
+        <form id="rule-form" onSubmit={save} noValidate className="space-y-6 pt-4">
           <FormError message={formError} />
-          <TextField label="Rule name (optional)" placeholder="e.g. Mother's monthly allowance" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} error={errors.name} />
+
+          <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+            <TextField label={label("Rule Name")} placeholder="e.g Payment for gbase" maxLength={80} value={name}
+              onChange={(e) => setName(e.target.value)} error={errors.name} />
+            <SelectField label="Priority" value={String(position)} onChange={(e) => setPosition(Number(e.target.value))}
+              hint="Rules run in this order.">
+              {Array.from({ length: positions }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>{n === 1 ? "1 (runs first)" : n === positions ? `${n} (runs last)` : n}</option>
+              ))}
+            </SelectField>
+          </div>
 
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">Where should the money go?</legend>
-            <Segmented label="Destination type" value={destType} onChange={(t) => { setDestType(t); setDestId(""); }}
-              options={[{ value: "wallet", label: "Savings wallet" }, { value: "beneficiary", label: "Beneficiary (bank transfer)" }]} />
-            <div className="mt-3 flex items-end gap-2">
-              <SelectField className="flex-1" label={destType === "wallet" ? "Wallet" : "Beneficiary"} value={destId} onChange={(e) => setDestId(e.target.value)} error={errors.destination}>
-                <option value="">{destQuery.isPending ? "Loading…" : destQuery.isError ? "Couldn't load. Close and try again." : options.length ? "Choose…" : destType === "wallet" ? "No wallets yet: use New" : "No beneficiaries yet: use New"}</option>
-                {options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {"bank_name" in o ? `${o.name} · ${o.bank_name} ****${o.account_number.slice(-4)}` : o.name}
-                  </option>
-                ))}
-              </SelectField>
-              <Button variant="secondary" className="mb-0 h-12" onClick={() => setCreating(destType)}>
-                <PlusIcon /> New
-              </Button>
+            <legend className="mb-2 text-sm font-medium">{label("Destination Type")}</legend>
+            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Destination type">
+              {([
+                { value: "wallet", title: "Move to Wallet", body: "Internal budget, savings, etc.", icon: "M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 7l11-3v3M16 13h2" },
+                { value: "beneficiary", title: "Send to Beneficiary", body: "External bank payout", icon: "M3 10 12 4l9 6M5 10v8m4-8v8m6-8v8m4-8v8M3 20h18" },
+              ] as const).map((o) => {
+                const selected = destType === o.value;
+                return (
+                  <button key={o.value} type="button" role="radio" aria-checked={selected}
+                    onClick={() => { if (!selected) { setDestType(o.value); setDestId(""); } }}
+                    className={cx("flex items-center gap-3 rounded-[14px] border p-4 text-left transition-colors",
+                      selected ? "border-ink bg-white shadow-sm" : "border-line bg-page/60 hover:border-subtle")}>
+                    <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-[10px]", selected ? "bg-primary-50 text-primary" : "bg-white text-muted")} aria-hidden="true">
+                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={o.icon} /></svg>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">{o.title}</span>
+                      <span className="block text-xs text-muted">{o.body}</span>
+                    </span>
+                    <span className={cx("grid h-5 w-5 shrink-0 place-items-center rounded-full border-2", selected ? "border-ink" : "border-line")} aria-hidden="true">
+                      {selected && <span className="h-2.5 w-2.5 rounded-full bg-ink" />}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </fieldset>
 
+          <div className="flex items-end gap-2">
+            <SelectField className="flex-1" label={label(destType === "wallet" ? "Select Wallet" : "Select Beneficiary")}
+              value={destId} onChange={(e) => setDestId(e.target.value)} error={errors.destination}>
+              <option value="">{destQuery.isPending ? "Loading…" : destQuery.isError ? "Couldn't load. Close and try again." : options.length ? "Choose…" : destType === "wallet" ? "No wallets yet: use New" : "No beneficiaries yet: use New"}</option>
+              {options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {"bank_name" in o ? `${o.name} · ${o.bank_name} ****${o.account_number.slice(-4)}` : `${o.name} (current bal: ${formatNaira(o.balance ?? 0)})`}
+                </option>
+              ))}
+            </SelectField>
+            <Button variant="secondary" className={cx("h-12", errors.destination && "mb-6")} onClick={() => setCreating(destType)}>
+              <PlusIcon /> New
+            </Button>
+          </div>
+
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">How much?</legend>
-            <Segmented label="Method" value={method} onChange={(m) => { setMethod(m); setAmountText(""); }}
-              options={[{ value: "fixed", label: "Fixed amount (₦)" }, { value: "percent", label: "Percentage of salary (%)" }]} />
-            <TextField className="mt-3" label={method === "fixed" ? "Amount in naira" : "Percentage"} inputMode="decimal"
-              placeholder={method === "fixed" ? "50,000" : "10"} value={amountText} onChange={(e) => setAmountText(e.target.value)} error={errors.value}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <legend className="text-sm font-medium">{label("Allocation Method & Value")}</legend>
+              <Segmented label="Allocation method" value={method} onChange={(m) => { setMethod(m); setAmountText(""); }}
+                options={[{ value: "fixed", label: "Fix Amount (₦)" }, { value: "percent", label: "Percentage (%)" }]} />
+            </div>
+            <TextField label={method === "fixed" ? "Amount in naira" : "Percentage of each salary"} hideLabel inputMode="decimal"
+              placeholder={method === "fixed" ? "e.g ₦50,000" : "e.g 10%"} value={amountText}
+              onChange={(e) => setAmountText(e.target.value.replace(/[₦%]/g, ""))} error={errors.value}
               hint={method === "percent" ? "Worked out on each salary received and rounded down to the kobo." : undefined} />
           </fieldset>
 
-          <label className="flex items-center gap-3 text-sm">
-            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="h-4 w-4 accent-[var(--color-primary)]" />
-            Active (runs on the next split)
-          </label>
-
-          <div className="rounded-[12px] bg-page p-4" aria-live="polite">
-            <p className="text-sm font-medium">Live preview</p>
-            {!baseline ? (
-              <p className="mt-1 text-sm text-muted">Set your monthly salary on the Split Rules page to see a preview.</p>
-            ) : !live ? (
-              <p className="mt-1 text-sm text-muted">Enter an amount to see what this rule sends from a {formatNaira(baseline)} salary.</p>
-            ) : (
-              <div className="mt-2 space-y-1 text-sm">
-                {live.line.outcome === "allocated" ? (
-                  <p>On a <strong>{formatNaira(baseline)}</strong> salary this rule sends <strong className="text-primary-600">{formatNaira(live.line.amount)}</strong>.</p>
-                ) : (
-                  <Notice tone="warning">On a {formatNaira(baseline)} salary there won't be enough left when this rule runs ({formatNaira(live.line.requested)} needed), so it would be skipped.</Notice>
-                )}
-                <p className="text-muted">All rules: {formatNaira(live.result.allocated)} allocated, {formatNaira(live.result.leftover)} stays in your salary account.</p>
-              </div>
-            )}
+          <div className="space-y-3 rounded-[12px] border border-line bg-page/50 p-4">
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span>
+                <span className="font-medium">Active</span>
+                <span className="block text-xs text-muted">Paused rules are skipped until you resume them.</span>
+              </span>
+              <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="h-4 w-4 accent-[var(--color-primary)]" />
+            </label>
+            <div className="border-t border-line pt-3 text-sm" aria-live="polite">
+              {!baseline ? (
+                <p className="text-muted">Set your monthly salary on the Split Rules page to preview this rule.</p>
+              ) : !live ? (
+                <p className="text-muted">Enter a value to see what this rule sends from a {formatNaira(baseline)} salary.</p>
+              ) : live.line.outcome === "allocated" ? (
+                <p className="text-muted">
+                  On a {formatNaira(baseline)} salary this rule sends <strong className="text-ink">{formatNaira(live.line.amount)}</strong>.
+                  All rules: {formatNaira(live.result.allocated)} allocated, {formatNaira(live.result.leftover)} left.
+                </p>
+              ) : (
+                <p className="text-warning">
+                  On a {formatNaira(baseline)} salary there won't be enough left when this rule runs ({formatNaira(live.line.requested)} needed), so it would be skipped. Try a higher priority.
+                </p>
+              )}
+            </div>
           </div>
         </form>
       </Modal>

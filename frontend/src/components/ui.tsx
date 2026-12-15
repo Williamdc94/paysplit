@@ -74,18 +74,18 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
 /* ---------- Form fields ---------- */
 
-type FieldProps = { label: string; error?: string; hint?: ReactNode; required?: boolean };
+type FieldProps = { label: ReactNode; error?: string; hint?: ReactNode; required?: boolean; hideLabel?: boolean };
 
 const fieldBase =
   "w-full rounded-[var(--radius-field)] border bg-white px-4 text-[15px] text-ink placeholder:text-subtle transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-page";
 
 export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & FieldProps>(
-  function TextField({ label, error, hint, required, className, id, ...rest }, ref) {
+  function TextField({ label, error, hint, required, hideLabel, className, id, ...rest }, ref) {
     const autoId = useId();
     const inputId = id ?? autoId;
     return (
       <div className={className}>
-        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-ink">
+        <label htmlFor={inputId} className={hideLabel ? "sr-only" : "mb-1.5 block text-sm font-medium text-ink"}>
           {label}
           {required && <span aria-hidden="true"> *</span>}
         </label>
@@ -132,12 +132,12 @@ export const PasswordField = forwardRef<HTMLInputElement, InputHTMLAttributes<HT
 );
 
 export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & FieldProps>(
-  function SelectField({ label, error, hint, required, className, id, children, ...rest }, ref) {
+  function SelectField({ label, error, hint, required, hideLabel, className, id, children, ...rest }, ref) {
     const autoId = useId();
     const selectId = id ?? autoId;
     return (
       <div className={className}>
-        <label htmlFor={selectId} className="mb-1.5 block text-sm font-medium text-ink">
+        <label htmlFor={selectId} className={hideLabel ? "sr-only" : "mb-1.5 block text-sm font-medium text-ink"}>
           {label}
           {required && <span aria-hidden="true"> *</span>}
         </label>
@@ -326,6 +326,7 @@ export function Modal({
   footer,
   size = "md",
   hideTitle = false,
+  centered = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -335,6 +336,7 @@ export function Modal({
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
   hideTitle?: boolean;
+  centered?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -384,10 +386,10 @@ export function Modal({
                 <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
               </svg>
             </button>
-            <h2 id={titleId} className={cx("pr-8 text-xl font-semibold", hideTitle && "sr-only")}>
+            <h2 id={titleId} className={cx("text-xl font-semibold", centered ? "px-8 text-center" : "pr-8", hideTitle && "sr-only")}>
               {title}
             </h2>
-            {description && !hideTitle && <p className="mt-1 text-sm text-muted">{description}</p>}
+            {description && !hideTitle && <p className={cx("mt-1 text-sm text-muted", centered && "text-center")}>{description}</p>}
           </div>
           <div className="overflow-y-auto px-6 pb-6 sm:px-7">{children}</div>
           {footer && <div className="border-t border-line px-6 py-4 sm:px-7">{footer}</div>}
