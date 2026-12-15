@@ -211,7 +211,10 @@ function IdentitySection() {
       {kyc.isPending ? (
         <Skeleton className="h-16" />
       ) : kyc.isError ? (
-        <p className="text-sm text-danger">{errorMessage(kyc.error)}</p>
+        <div className="space-y-3">
+          <p className="text-sm text-danger" role="alert">{errorMessage(kyc.error)}</p>
+          <Button variant="secondary" size="sm" onClick={() => kyc.refetch()}>Try again</Button>
+        </div>
       ) : (
         <div className="space-y-3 text-sm">
           <div className="flex items-center justify-between">

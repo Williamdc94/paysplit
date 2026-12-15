@@ -186,7 +186,7 @@ function ListStep({ kind, onAdd, onNext }: { kind: "wallet" | "beneficiary"; onA
       {query.isPending ? (
         <p className="text-sm text-muted">Loading…</p>
       ) : query.isError ? (
-        <p className="text-sm text-danger">{errorMessage(query.error)}</p>
+        <p className="text-sm text-danger" role="alert">{errorMessage(query.error)} <button type="button" className="underline" onClick={() => query.refetch()}>Try again</button></p>
       ) : items.length === 0 ? (
         <p className="rounded-[12px] bg-page p-4 text-sm text-muted">None yet. {kind === "wallet" ? "Create your first wallet." : "Add the first person you send money to."}</p>
       ) : (
@@ -214,7 +214,11 @@ function RulesStep({ onClose }: { onClose: () => void }) {
   return (
     <div>
       <StepHeading title="Split rules" body="Rules say how much of each salary goes where: a fixed amount or a percentage, run in the order you choose. Whatever isn't allocated stays in your salary account." />
-      {active.length ? (
+      {rules.isPending ? (
+        <p className="text-sm text-muted">Loading…</p>
+      ) : rules.isError ? (
+        <p className="text-sm text-danger" role="alert">{errorMessage(rules.error)} <button type="button" className="underline" onClick={() => rules.refetch()}>Try again</button></p>
+      ) : active.length ? (
         <ul className="divide-y divide-line rounded-[12px] border border-line">
           {active.map((r) => (
             <li key={r.id} className="flex justify-between gap-3 px-4 py-3 text-sm">

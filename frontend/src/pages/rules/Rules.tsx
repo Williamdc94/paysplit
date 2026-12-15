@@ -316,7 +316,8 @@ function RuleEditor({ open, rule, preset, rules, baseline, onClose }: {
   }, [open, rule, preset?.type, preset?.id]);
 
   const value = method === "fixed" ? parseNairaToKobo(amountText) : parsePercentToBps(amountText);
-  const options = destType === "wallet" ? wallets.data ?? [] : beneficiaries.data ?? [];
+  const destQuery = destType === "wallet" ? wallets : beneficiaries;
+  const options = destQuery.data ?? [];
 
   // Live preview: this rule (as edited) among the other active rules, on the baseline salary.
   const draftId = rule?.id ?? "__draft__";
@@ -381,7 +382,7 @@ function RuleEditor({ open, rule, preset, rules, baseline, onClose }: {
               options={[{ value: "wallet", label: "Savings wallet" }, { value: "beneficiary", label: "Beneficiary (bank transfer)" }]} />
             <div className="mt-3 flex items-end gap-2">
               <SelectField className="flex-1" label={destType === "wallet" ? "Wallet" : "Beneficiary"} value={destId} onChange={(e) => setDestId(e.target.value)} error={errors.destination}>
-                <option value="">{options.length ? "Choose…" : destType === "wallet" ? "No wallets yet" : "No beneficiaries yet"}</option>
+                <option value="">{destQuery.isPending ? "Loading…" : destQuery.isError ? "Couldn't load. Close and try again." : options.length ? "Choose…" : destType === "wallet" ? "No wallets yet: use New" : "No beneficiaries yet: use New"}</option>
                 {options.map((o) => (
                   <option key={o.id} value={o.id}>
                     {"bank_name" in o ? `${o.name} · ${o.bank_name} ****${o.account_number.slice(-4)}` : o.name}
