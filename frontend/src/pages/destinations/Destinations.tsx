@@ -136,11 +136,11 @@ function WalletsTab() {
   );
 }
 
-const CATEGORIES = ["Emergency", "Vacation", "Investment", "Rent", "Education", "Other"];
+const CATEGORIES = ["Savings", "Emergency", "Vacation", "Investment", "Rent", "Education", "Other"];
 
 const walletSchema = z.object({
   name: z.string().trim().min(1, "Give your wallet a name.").max(100),
-  category: z.string(),
+  category: z.string().min(1, "Choose a category."),
   target: z.string().refine((v) => v.trim() === "" || (parseNairaToKobo(v) ?? 0) >= 100, "Enter a target in naira, e.g. 1,500,000, or leave it empty."),
 });
 type WalletValues = z.infer<typeof walletSchema>;
@@ -153,7 +153,7 @@ export function WalletForm({ open, onClose, wallet, onSaved }: { open: boolean; 
 
   useEffect(() => {
     if (open) {
-      reset({ name: wallet?.name ?? "", category: wallet?.category || "Emergency", target: wallet?.target_amount ? koboToInput(wallet.target_amount) : "" });
+      reset({ name: wallet?.name ?? "", category: wallet?.category || "", target: wallet?.target_amount ? koboToInput(wallet.target_amount) : "" });
       setFormError(null);
       setConfirmArchive(false);
     }
@@ -195,8 +195,10 @@ export function WalletForm({ open, onClose, wallet, onSaved }: { open: boolean; 
         <FormError message={formError} />
         <TextField label="Wallet name" placeholder="e.g. Emergency Buffer" required error={formState.errors.name?.message} {...register("name")} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField label="Category" {...register("category")}>
+          <SelectField label="Category" error={formState.errors.category?.message} {...register("category")}>
+            <option value="" disabled>Choose a category…</option>
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {wallet?.category && !CATEGORIES.includes(wallet.category) && <option value={wallet.category}>{wallet.category}</option>}
           </SelectField>
           <TextField label="Target amount (₦, optional)" inputMode="decimal" placeholder="1,500,000" error={formState.errors.target?.message} {...register("target")} />
         </div>
