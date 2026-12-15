@@ -254,6 +254,11 @@ function AccountSection() {
         <p className="text-sm text-muted">You'll get an account number after <Link to="/kyc" className="text-primary hover:underline">identity verification</Link>.</p>
       ) : account.isPending ? (
         <Skeleton className="h-28" />
+      ) : account.isError && !(account.error instanceof ApiError && account.error.status === 404) ? (
+        <div className="space-y-3">
+          <p className="text-sm text-danger" role="alert">{errorMessage(account.error)}</p>
+          <Button variant="secondary" size="sm" onClick={() => account.refetch()}>Try again</Button>
+        </div>
       ) : account.data ? (
         <dl className="space-y-3 text-sm">
           {[["Bank", account.data.bank_name], ["Account number", account.data.account_number], ["Account name", account.data.account_name], ["Status", account.data.status]].map(([k, v]) => (
