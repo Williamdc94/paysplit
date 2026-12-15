@@ -151,6 +151,7 @@ REST_FRAMEWORK = {
         "otp": "5/min",
         "kyc": "5/min",
         "name_enquiry": "20/min",
+        "documents": "30/min",
     },
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
     "EXCEPTION_HANDLER": "core.exceptions.api_exception_handler",

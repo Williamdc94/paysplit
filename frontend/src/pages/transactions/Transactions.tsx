@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { errorMessage } from "../../lib/api";
+import { downloadFile, errorMessage } from "../../lib/api";
 import { useBeneficiaries, useFeed, useWallets } from "../../lib/queries";
 import { PageHeader } from "../../components/AppLayout";
 import { ActivityTable } from "../../components/finance";
 import { Pagination } from "../../components/Pagination";
-import { Button, Card, EmptyState, ErrorState, Segmented, SelectField, TextField } from "../../components/ui";
+import { Button, Card, EmptyState, ErrorState, FormError, Modal, Segmented, SelectField, TextField } from "../../components/ui";
 import { SearchBox } from "../dashboard/Dashboard";
 
 type Kind = "all" | "pay_in" | "wallet" | "beneficiary";
@@ -24,6 +24,7 @@ export default function Transactions() {
   const dateTo = params.get("date_to") || "";
   const page = Number(params.get("page") || 1);
   const [search, setSearch] = useState(params.get("search") || "");
+  const [statementOpen, setStatementOpen] = useState(false);
 
   const update = (changes: Record<string, string | undefined>) =>
     setParams((p) => {
@@ -65,7 +66,9 @@ export default function Transactions() {
 
   return (
     <>
-      <PageHeader title="Transactions" crumb="Transactions" />
+      <PageHeader title="Transactions" crumb="Transactions"
+        actions={<Button variant="secondary" onClick={() => setStatementOpen(true)}>Download statement</Button>} />
+      <StatementDialog open={statementOpen} onClose={() => setStatementOpen(false)} initialFrom={dateFrom} initialTo={dateTo} />
       <Card className="p-3 sm:p-4">
         <div className="flex flex-wrap items-end justify-between gap-3 px-1 pb-4">
           {scopeName ? (
@@ -109,5 +112,54 @@ export default function Transactions() {
         )}
       </Card>
     </>
+  );
+}
+
+/** Local YYYY-MM-DD (the API reads dates in Lagos time; the browser's local date is close enough for defaults). */
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function StatementDialog({ open, onClose, initialFrom, initialTo }: { open: boolean; onClose: () => void; initialFrom: string; initialTo: string }) {
+  const today = isoDay(new Date());
+  const monthStart = today.slice(0, 8) + "01";
+  const [from, setFrom] = useState(monthStart);
+  const [to, setTo] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setFrom(initialFrom || monthStart);
+    setTo(initialTo && initialTo <= today ? initialTo : today);
+    setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const download = async () => {
+    if (!from || !to) return setError("Choose a start and end date.");
+    if (from > to) return setError("The start date must be on or before the end date.");
+    setBusy(true);
+    setError(null);
+    try {
+      await downloadFile(`/api/statements/?date_from=${from}&date_to=${to}`, `paysplit-statement-${from}-to-${to}.pdf`);
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} size="sm" title="Download statement"
+      description="A PDF of your salary account and splits for the dates you choose (up to one year)."
+      footer={<Button className="w-full" loading={busy} onClick={download}>Download PDF</Button>}>
+      <div className="space-y-4 pt-2">
+        <FormError message={error} />
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label="From" type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} />
+          <TextField label="To" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} />
+        </div>
+      </div>
+    </Modal>
   );
 }

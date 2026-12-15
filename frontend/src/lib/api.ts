@@ -145,3 +145,35 @@ export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   return "Something went wrong. Please try again.";
 }
+
+
+/** Download a file (e.g. a PDF) from an authenticated endpoint and save it with the given name. */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const send = (token: string | null) =>
+    fetch(`${API_URL}${path}`, { headers: { Accept: "application/pdf, application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  let res: Response;
+  try {
+    if (!accessToken) await refreshAccessToken();
+    res = await send(accessToken);
+    if (res.status === 401) {
+      const token = await refreshAccessToken();
+      if (!token) {
+        if (!session.hasRefreshToken()) onSessionLost();
+        throw new ApiError(401, "Your session has ended. Please sign in again.", "not_authenticated");
+      }
+      res = await send(token);
+    }
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(0, "We can't reach PaySplit right now. Check your connection and try again.", "network_error");
+  }
+  if (!res.ok) throw ApiError.from(res.status, await res.json().catch(() => null));
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

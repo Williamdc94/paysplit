@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError, errorMessage } from "../../lib/api";
+import { useState } from "react";
+import { api, ApiError, downloadFile, errorMessage } from "../../lib/api";
 import { formatNaira, formatPercent } from "../../lib/money";
 import { formatDateTime, formatMonth, kindLabel, statusMeta } from "../../lib/format";
 import { keys } from "../../lib/queries";
@@ -95,7 +96,8 @@ export default function Receipt() {
           actions={
             <>
               <Button variant="secondary" onClick={() => navigate(-1)}>Back</Button>
-              <Button onClick={() => window.print()}>Print / save as PDF</Button>
+              <Button variant="secondary" onClick={() => window.print()}>Print</Button>
+              <DownloadReceipt id={t.id} reference={t.reference} />
             </>
           } />
       </div>
@@ -127,5 +129,26 @@ export default function Receipt() {
         <Link to="/transactions" className="text-primary hover:underline">All transactions</Link>
       </p>
     </>
+  );
+}
+
+function DownloadReceipt({ id, reference }: { id: string; reference: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <Button loading={busy} onClick={async () => {
+        setBusy(true);
+        setError(null);
+        try {
+          await downloadFile(`/api/transactions/${encodeURIComponent(id)}/receipt.pdf`, `paysplit-receipt-${reference}.pdf`);
+        } catch (err) {
+          setError(errorMessage(err));
+        } finally {
+          setBusy(false);
+        }
+      }}>Download PDF</Button>
+      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+    </span>
   );
 }

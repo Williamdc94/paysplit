@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -6,7 +7,7 @@ from rest_framework.views import APIView
 from core.mixins import OwnedQuerysetMixin
 from core.permissions import IsKycVerified
 
-from . import activity
+from . import activity, documents
 from .models import PayCycle
 from .serializers import PayCycleDetailSerializer, PayCycleSerializer
 from .services import SplitOutcome, cycle_key_for
@@ -122,3 +123,36 @@ def _parse_uuid(text):
         return uuid.UUID(text)
     except ValueError:
         raise ValueError("Invalid id.") from None
+
+
+def _pdf(content: bytes, filename: str) -> HttpResponse:
+    response = HttpResponse(content, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "no-store"  # personal financial data
+    return response
+
+
+class ReceiptPdfView(APIView):
+    throttle_scope = "documents"
+
+    def get(self, request, item_id):
+        detail = activity.transaction_detail(request.user, item_id)
+        if detail is None:
+            return Response({"detail": "Transaction not found.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        return _pdf(documents.receipt_pdf(request.user, detail), f"paysplit-receipt-{detail['reference']}.pdf")
+
+
+class StatementPdfView(APIView):
+    """GET /api/statements/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD -> PDF statement."""
+
+    throttle_scope = "documents"
+
+    def get(self, request):
+        try:
+            date_from = _parse_date(request.query_params.get("date_from"))
+            date_to = _parse_date(request.query_params.get("date_to"))
+            documents.validate_period(date_from, date_to)
+        except (documents.StatementError, ValueError) as exc:
+            return Response({"detail": str(exc), "code": "invalid_period"}, status=status.HTTP_400_BAD_REQUEST)
+        content = documents.statement_pdf(request.user, date_from, date_to)
+        return _pdf(content, f"paysplit-statement-{date_from}-to-{date_to}.pdf")
