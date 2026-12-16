@@ -19,6 +19,7 @@ Built for the Talent Nation Full Stack Engineer assessment.
 | Web app | https://frontend-xi-smoky-24.vercel.app |
 | API | https://paysplit-api-qxj4.onrender.com (health: `/api/health/`) |
 | HePaid webhook endpoint | https://paysplit-api-qxj4.onrender.com/webhooks/hepaid/ |
+| Demo video | https://youtu.be/mRIqLaTPkO4 |
 
 The API runs on Render's free plan and sleeps when idle; the first request after a quiet spell can
 take up to a minute.
